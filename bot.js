@@ -289,62 +289,52 @@ bot.command("history", (ctx) => {
 
 
 // ---------- Button callback handlers ----------
-bot.callbackQuery("balance", (ctx) => {
+
+bot.callbackQuery("balance", async (ctx) => {
+  await ctx.answerCallbackQuery();
   const user = ensureUser(ctx.from.id, ctx.from.username);
   const kb = new InlineKeyboard()
     .text("📤 Pay Someone", "pay")
     .text("📊 History", "history")
     .row()
     .text("🏠 Home", "home");
-  return ctx.reply(
-    `💰 Your Balance\n\n` +
-    `Account: ${user.account}\n` +
-    `Balance: ${user.balance} USDC\n` +
-    `Mode: ${BOT_MODE}`,
-    { reply_markup: kb }
-  );
+  const text = `💰 Your Balance\n\nAccount: ${user.account}\nBalance: ${user.balance} USDC\nMode: ${BOT_MODE}`;
+  try { await ctx.editMessageText(text, { reply_markup: kb }); }
+  catch { await ctx.reply(text, { reply_markup: kb }); }
 });
 
-bot.callbackQuery("pay", (ctx) => {
+bot.callbackQuery("pay", async (ctx) => {
+  await ctx.answerCallbackQuery();
   const kb = new InlineKeyboard()
     .text("🏠 Home", "home");
-  return ctx.reply(
-    `📤 Pay Someone\n\n` +
-    `Use the command:\n` +
-    `  /pay @username 10 USDC\n` +
-    `  /pay <address> 10 USDC\n\n` +
-    `Example: /pay @friend 5 USDC`,
-    { reply_markup: kb }
-  );
+  const text = `📤 Pay Someone\n\nUse the command:\n  /pay @username 10 USDC\n  /pay <address> 10 USDC\n\nExample: /pay @friend 5 USDC`;
+  try { await ctx.editMessageText(text, { reply_markup: kb }); }
+  catch { await ctx.reply(text, { reply_markup: kb }); }
 });
 
-bot.callbackQuery("history", (ctx) => {
+bot.callbackQuery("history", async (ctx) => {
+  await ctx.answerCallbackQuery();
   const state = loadState();
   const mine = state.txs.filter((t) => String(t.fromTelegramId) === String(ctx.from.id)).slice(-10);
   const kb = new InlineKeyboard()
     .text("📤 Pay Someone", "pay")
     .text("🏠 Home", "home");
-  if (mine.length === 0) return ctx.reply("No transactions yet.", { reply_markup: kb });
-  return ctx.reply(
-    `📊 Last ${mine.length} transactions:\n\n` +
-    mine.map((t) => `• ${t.amount} ${t.asset} → ${t.to}\n  intent ${t.intentHash.slice(0, 12)}…`).join("\n"),
-    { reply_markup: kb }
-  );
+  const text = (mine.length === 0 ? "No transactions yet." : `📊 Last ${mine.length} transactions:\n\n` + mine.map((t) => `• ${t.amount} ${t.asset} → ${t.to}\n  intent ${t.intentHash.slice(0, 12)}…`).join("\n"));
+  try { await ctx.editMessageText(text, { reply_markup: kb }); }
+  catch { await ctx.reply(text, { reply_markup: kb }); }
 });
 
-bot.callbackQuery("split", (ctx) => {
+bot.callbackQuery("split", async (ctx) => {
+  await ctx.answerCallbackQuery();
   const kb = new InlineKeyboard()
     .text("🏠 Home", "home");
-  return ctx.reply(
-    `⚡ Split a Bill\n\n` +
-    `Use the command:\n` +
-    `  /split 50 USDC @a @b @c\n\n` +
-    `Example: /split 30 USDC @friend1 @friend2`,
-    { reply_markup: kb }
-  );
+  const text = `⚡ Split a Bill\n\nUse the command:\n  /split 50 USDC @a @b @c\n\nExample: /split 30 USDC @friend1 @friend2`;
+  try { await ctx.editMessageText(text, { reply_markup: kb }); }
+  catch { await ctx.reply(text, { reply_markup: kb }); }
 });
 
-bot.callbackQuery("home", (ctx) => {
+bot.callbackQuery("home", async (ctx) => {
+  await ctx.answerCallbackQuery();
   const user = ensureUser(ctx.from.id, ctx.from.username);
   const kb = new InlineKeyboard()
     .text("💰 Check Balance", "balance")
@@ -354,29 +344,18 @@ bot.callbackQuery("home", (ctx) => {
     .text("❓ Help", "help")
     .row()
     .text("⚡ Split Bill", "split");
-  return ctx.reply(
-    `Welcome to IntentsPay 👋\n\n` +
-    `Pay anyone via Telegram — without broadcasting who paid whom and how much.\n\n` +
-    `Your private account: ${user.account}\n` +
-    `Balance: ${user.balance} USDC (demo)\n\n` +
-    `Tap a button below:`,
-    { reply_markup: kb }
-  );
+  const text = `Welcome to IntentsPay 👋\n\nPay anyone via Telegram — without broadcasting who paid whom and how much.\n\nYour private account: ${user.account}\nBalance: ${user.balance} USDC (demo)\n\nTap a button below:`;
+  try { await ctx.editMessageText(text, { reply_markup: kb }); }
+  catch { await ctx.reply(text, { reply_markup: kb }); }
 });
 
-bot.callbackQuery("help", (ctx) => {
+bot.callbackQuery("help", async (ctx) => {
+  await ctx.answerCallbackQuery();
   const kb = new InlineKeyboard()
     .text("🏠 Home", "home");
-  return ctx.reply(
-    `IntentsPay — confidential payments on NEAR Intents\n\n` +
-    `Commands:\n` +
-    `  /pay @user 10 USDC    Pay a friend\n` +
-    `  /balance              Check balance\n` +
-    `  /split 50 USDC @a @b  Split a bill\n` +
-    `  /history              Recent transactions\n\n` +
-    `🔒 Settlement on NEAR private shard (FAR).`,
-    { reply_markup: kb }
-  );
+  const text = `IntentsPay — confidential payments on NEAR Intents\n\nCommands:\n  /pay @user 10 USDC    Pay a friend\n  /balance              Check balance\n  /split 50 USDC @a @b  Split a bill\n  /history              Recent transactions\n\n🔒 Settlement on NEAR private shard (FAR).`;
+  try { await ctx.editMessageText(text, { reply_markup: kb }); }
+  catch { await ctx.reply(text, { reply_markup: kb }); }
 });
 
 bot.catch((err) => {
