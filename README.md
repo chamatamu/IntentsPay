@@ -109,10 +109,8 @@ Shielded settlement (invisible to public)
 ## Production roadmap
 
 - [x] Bot with 9 commands + inline buttons (demo mode)
-- [ ] Live 1-Click API integration (`confidentiality: "basic"`)
-- [ ] Real intent signing with `@defuse-protocol/intents-sdk`
-- [ ] Recipient auto-registration (link Telegram username → NEAR account)
-- [ ] Group split with request/accept flow
+- [x] Live 1-Click API integration (`confidentiality: "basic"`)
+- [x] Real intent signing with `@defuse-protocol/intents-sdk`
 - [x] Landing page + docs
 - [x] 3-minute demo video
 
