@@ -67,27 +67,7 @@ All commands also work via **inline buttons** (💰 Check Balance, 📤 Pay Some
 
 ## Getting started
 
-### 1. Get a Telegram bot token
-
-Chat with [@BotFather](https://t.me/BotFather) → `/newbot` → name your bot → copy the token.
-
-### 2. Configure
-
-```bash
-cp .env.example .env
-# edit .env — set BOT_TOKEN
-```
-
-### 3. Run
-
-```bash
-npm install
-node bot.js
-```
-
-Bot runs in `demo` mode by default (no API key needed). Set `BOT_MODE=live` and add `ONECLICK_API_KEY` + `NEAR_PRIVATE_KEY` for real confidential settlements.
-
-### 4. Try it
+### 1. Try it
 
 Message your bot on Telegram:
 - `/start` — get your account
