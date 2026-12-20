@@ -48,6 +48,13 @@ function loadState() {
   try { return JSON.parse(readFileSync(STATE_FILE, "utf8")); }
   catch { return { users: {}, txs: [] }; }
 }
+// Display helper: trims float dust (118.999999 -> 119.00)
+function money(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return "0";
+  return Number.isInteger(v) ? String(v) : v.toFixed(2);
+}
+
 function saveState(state) {
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
 }
@@ -82,7 +89,7 @@ async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, a
   const state = loadState();
   const from = state.users[fromTelegramId];
   if (!from) throw new Error("Sender not registered — run /start first.");
-  if (from.balance < amount) throw new Error(`Insufficient balance: ${from.balance} ${asset} available.`);
+  if (from.balance < amount) throw new Error(`Insufficient balance: ${money(from.balance)} ${asset} available.`);
 
   // Demo mode: simulate the confidential swap without network access.
   // The return value mimics what the 1Click API returns in live mode.
@@ -90,7 +97,7 @@ async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, a
   const destinationTx = "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 
   // Settlement happens on the FAR private shard — invisible to public indexers.
-  from.balance = Number((from.balance - amount).toFixed(6));
+  from.balance = Number((from.balance - amount).toFixed(2));
 
   // Recipient balance (may not exist yet — lazily create with a demo account derived from target)
   let toUser = Object.values(state.users).find((u) => u.account === toAccount);
@@ -98,7 +105,7 @@ async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, a
     toUser = { account: toAccount, username: toAccount, balance: 0, createdAt: new Date().toISOString() };
     state.users[toAccount] = toUser;
   }
-  toUser.balance = Number((toUser.balance + amount).toFixed(6));
+  toUser.balance = Number((toUser.balance + amount).toFixed(2));
 
   const tx = {
     id: Date.now(),
@@ -127,7 +134,7 @@ async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, a
         `💰 You received ${amount} ${asset}\n\n` +
           `From: ${from.username ? "@" + from.username : "someone"}\n` +
           `Type: ${label}\n` +
-          `New balance: ${toUser.balance} ${asset}\n\n` +
+          `New balance: ${money(toUser.balance)} ${asset}\n\n` +
           `🔒 Settled on NEAR private shard (FAR).`
       );
     } catch (e) {
@@ -158,7 +165,7 @@ bot.command("start", (ctx) => {
     `Welcome to IntentsPay 👋\n\n` +
     `Pay anyone via Telegram — without broadcasting who paid whom and how much.\n\n` +
     `Your private account: ${user.account}\n` +
-    `Balance: ${user.balance} USDC (demo)\n\n` +
+    `Balance: ${money(user.balance)} USDC (demo)\n\n` +
     `Tap a button below to get started:`,
     { reply_markup: kb }
   );
@@ -201,7 +208,7 @@ bot.command("balance", (ctx) => {
   return ctx.reply(
     `💰 Your Balance\n\n` +
     `Account: ${user.account}\n` +
-    `Balance: ${user.balance} USDC\n` +
+    `Balance: ${money(user.balance)} USDC\n` +
     `Mode: ${BOT_MODE}`,
     { reply_markup: kb }
   );
@@ -424,7 +431,7 @@ bot.callbackQuery("balance", async (ctx) => {
     .text("📊 History", "history")
     .row()
     .text("🏠 Home", "home");
-  const text = `💰 Your Balance\n\nAccount: ${user.account}\nBalance: ${user.balance} USDC\nMode: ${BOT_MODE}`;
+  const text = `💰 Your Balance\n\nAccount: ${user.account}\nBalance: ${money(user.balance)} USDC\nMode: ${BOT_MODE}`;
   try { await ctx.editMessageText(text, { reply_markup: kb }); }
   catch { await ctx.reply(text, { reply_markup: kb }); }
 });
