@@ -155,16 +155,17 @@ bot.command("help", (ctx) => {
     .text("🏠 Home", "home");
   return ctx.reply(
     `IntentsPay — confidential payments on NEAR Intents\n\n` +
-    `Commands:\n` +
-    `  /pay @user 10 USDC    Pay a Telegram friend\n` +
-    `  /pay <addr> 10 USDC   Pay any address\n` +
-    `  /balance              Check balance\n` +
-    `  /split 50 USDC @a @b  Split a bill\n` +
-    `  /request @user 20 USDC  Request payment\n` +
-    `  /history              Recent transactions\n` +
-    `  /tip @user 5 USDC     Tip in group\n` +
-    `  /rain 10 USDC         Rain on group\n` +
-    `  /airdrop 10 USDC      Airdrop to all\n\n` +
+    `DM commands:\n` +
+    `  /pay @user 10 USDC       Pay a Telegram friend\n` +
+    `  /pay <addr> 10 USDC      Pay any address\n` +
+    `  /balance                 Check balance\n` +
+    `  /split 50 USDC @a @b     Split a bill\n` +
+    `  /request @user 20 USDC   Request payment\n` +
+    `  /history                 Recent transactions\n\n` +
+    `Group commands (add the bot to a group first):\n` +
+    `  /tip @user 10 USDC       Tip someone in the group (private)\n` +
+    `  /rain 20 USDC [@a @b]    Rain on active group members\n` +
+    `  /airdrop 50 USDC         Distribute to all group members\n\n` +
     `🔒 Privacy: settlement on NEAR private shard (FAR). Public indexers cannot see sender, recipient, or amount.`,
     { reply_markup: kb }
   );
@@ -269,14 +270,111 @@ bot.command("request", async (ctx) => {
   const asset = (assetRaw || "USDC").toUpperCase();
   if (!Number.isFinite(amount) || amount <= 0) return ctx.reply("Amount must be positive.");
 
-  // In production: send a DM to the target with an inline "Pay" button that triggers /pay back to us.
+  ensureUser(ctx.from.id, ctx.from.username);
+  const state = loadState();
+  const uname = targetRaw.replace(/^@/, "").toLowerCase();
+  const hit = Object.entries(state.users).find(([, u]) => (u.username || "").toLowerCase() === uname);
+  const requesterName = `@${ctx.from.username || ctx.from.id}`;
+
+  const reqId = String(Date.now());
+  state.requests = state.requests || [];
+  state.requests.push({
+    id: reqId,
+    fromTelegramId: String(ctx.from.id),
+    fromUsername: ctx.from.username || String(ctx.from.id),
+    toUsername: uname,
+    toTelegramId: hit ? String(hit[0]) : null,
+    amount,
+    asset,
+    status: "pending",
+    createdAt: new Date().toISOString(),
+  });
+  saveState(state);
+
+  // Notify the target directly with a Pay button (if they've started the bot)
+  let notified = false;
+  if (hit) {
+    const [targetId] = hit;
+    const kb = new InlineKeyboard()
+      .text(`💸 Pay ${amount} ${asset}`, `reqpay:${reqId}`)
+      .row()
+      .text("❌ Decline", `reqdecline:${reqId}`);
+    try {
+      await ctx.api.sendMessage(
+        targetId,
+        `📨 Payment request\n\n` +
+        `From: ${requesterName}\n` +
+        `Amount: ${amount} ${asset}\n\n` +
+        `Tap "Pay" to send the payment privately.`,
+        { reply_markup: kb }
+      );
+      notified = true;
+    } catch (e) {
+      notified = false;
+    }
+  }
+
   return ctx.reply(
     `📨 Payment request created\n` +
-    `From: @${ctx.from.username || ctx.from.id}\n` +
+    `From: ${requesterName}\n` +
     `To: ${targetRaw}\n` +
     `Amount: ${amount} ${asset}\n\n` +
-    `In production this notifies ${targetRaw} directly with a Pay button.`
+    (notified
+      ? `✅ ${targetRaw} has been notified with a Pay button.`
+      : `⚠️ ${targetRaw} hasn't started the bot yet — ask them to /start @Intentspaybot first, then send the request again.`)
   );
+});
+
+// Pay / decline buttons on a payment request
+bot.callbackQuery(/^reqpay:(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const reqId = ctx.match[1];
+  const state = loadState();
+  const req = (state.requests || []).find((r) => r.id === reqId);
+  if (!req) return ctx.reply("Request not found or expired.");
+  if (req.status !== "pending") return ctx.reply(`This request is already ${req.status}.`);
+  if (req.toTelegramId && String(ctx.from.id) !== String(req.toTelegramId)) {
+    return ctx.answerCallbackQuery("This request isn't for you.");
+  }
+
+  ensureUser(ctx.from.id, ctx.from.username);
+  const requester = state.users[req.fromTelegramId];
+  if (!requester) return ctx.reply("Requester account not found.");
+
+  try {
+    const tx = await executeConfidentialPayment({
+      fromTelegramId: ctx.from.id,
+      toAccount: requester.account,
+      amount: req.amount,
+      asset: req.asset,
+    });
+    req.status = "paid";
+    req.paidAt = new Date().toISOString();
+    saveState(state);
+    const text = `✅ Paid ${req.amount} ${req.asset} to @${req.fromUsername}\n\nIntent: ${tx.intentHash.slice(0, 14)}…\n🔒 Private settlement on NEAR FAR shard.`;
+    const kb = new InlineKeyboard().text("🏠 Home", "home");
+    try { await ctx.editMessageText(text, { reply_markup: kb }); }
+    catch { await ctx.reply(text, { reply_markup: kb }); }
+  } catch (err) {
+    return ctx.reply(`❌ ${err.message}`);
+  }
+});
+
+bot.callbackQuery(/^reqdecline:(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const reqId = ctx.match[1];
+  const state = loadState();
+  const req = (state.requests || []).find((r) => r.id === reqId);
+  if (!req) return ctx.reply("Request not found or expired.");
+  if (req.toTelegramId && String(ctx.from.id) !== String(req.toTelegramId)) {
+    return ctx.answerCallbackQuery("This request isn't for you.");
+  }
+  if (req.status !== "pending") return ctx.reply(`This request is already ${req.status}.`);
+  req.status = "declined";
+  saveState(state);
+  const text = `❌ Request from @${req.fromUsername} declined.`;
+  try { await ctx.editMessageText(text); }
+  catch { await ctx.reply(text); }
 });
 
 bot.command("history", (ctx) => {
@@ -359,7 +457,7 @@ bot.callbackQuery("help", async (ctx) => {
   await ctx.answerCallbackQuery();
   const kb = new InlineKeyboard()
     .text("🏠 Home", "home");
-  const text = `IntentsPay — confidential payments on NEAR Intents\n\nCommands:\n  /pay @user 10 USDC    Pay a friend\n  /balance              Check balance\n  /split 50 USDC @a @b  Split a bill\n  /history              Recent transactions\n\n🔒 Settlement on NEAR private shard (FAR).`;
+  const text = `IntentsPay — confidential payments on NEAR Intents\n\nDM:\n  /pay @user 10 USDC     Pay a friend\n  /balance               Check balance\n  /split 50 USDC @a @b   Split a bill\n  /request @user 20 USDC Request payment\n  /history               Recent transactions\n\nGroup (add bot to a group):\n  /tip @user 10 USDC     Tip someone (private)\n  /rain 20 USDC [@a @b]  Rain on active members\n  /airdrop 50 USDC       Distribute to all members\n\n🔒 Settlement on NEAR private shard (FAR).`;
   try { await ctx.editMessageText(text, { reply_markup: kb }); }
   catch { await ctx.reply(text, { reply_markup: kb }); }
 });
