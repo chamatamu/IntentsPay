@@ -17,7 +17,7 @@
 //   /history      — last 10 confidential transactions (local record only)
 //   /help         — quick guide
 
-import { Bot, GrammyError, HttpError } from "grammy";
+import { Bot, GrammyError, HttpError, InlineKeyboard } from "grammy";
 import { config } from "dotenv";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -123,37 +123,61 @@ const bot = new Bot(BOT_TOKEN);
 
 bot.command("start", (ctx) => {
   const user = ensureUser(ctx.from.id, ctx.from.username);
+  const kb = new InlineKeyboard()
+    .text("💰 Check Balance", "balance")
+    .text("📤 Pay Someone", "pay")
+    .row()
+    .text("📊 History", "history")
+    .text("❓ Help", "help")
+    .row()
+    .text("⚡ Split Bill", "split");
   return ctx.reply(
     `Welcome to IntentsPay 👋\n\n` +
-    `Pay anyone via Telegram — without broadcasting who paid whom and how much.\n` +
-    `Your private NEAR Intents account: ${user.account}\n` +
-    `Balance (demo): ${user.balance} USDC\n\n` +
-    `Try:\n` +
-    `  /pay @friend 5 USDC\n` +
-    `  /pay ${user.account} 5 USDC\n` +
-    `  /split 30 USDC @a @b\n` +
-    `  /balance\n` +
-    `  /history\n` +
-    `  /help`
+    `Pay anyone via Telegram — without broadcasting who paid whom and how much.\n\n` +
+    `Your private account: ${user.account}\n` +
+    `Balance: ${user.balance} USDC (demo)\n\n` +
+    `Tap a button below to get started:`,
+    { reply_markup: kb }
   );
 });
 
-bot.command("help", (ctx) =>
-  ctx.reply(
+bot.command("help", (ctx) => {
+  const kb = new InlineKeyboard()
+    .text("💰 Balance", "balance")
+    .text("📤 Pay", "pay")
+    .row()
+    .text("📊 History", "history")
+    .text("⚡ Split", "split")
+    .row()
+    .text("🏠 Home", "home");
+  return ctx.reply(
     `IntentsPay — confidential payments on NEAR Intents\n\n` +
+    `Commands:\n` +
     `  /pay @user 10 USDC    Pay a Telegram friend\n` +
-    `  /pay <addr> 10 USDC   Pay any NEAR/other-chain address\n` +
-    `  /balance              Check your balance\n` +
-    `  /split 50 USDC @a @b @c   Split a bill\n` +
-    `  /request @user 20 USDC     Request a payment\n` +
+    `  /pay <addr> 10 USDC   Pay any address\n` +
+    `  /balance              Check balance\n` +
+    `  /split 50 USDC @a @b  Split a bill\n` +
+    `  /request @user 20 USDC  Request payment\n` +
     `  /history              Recent transactions\n\n` +
-    `Privacy: settlement happens on the NEAR private shard (FAR). Public indexers cannot see sender, recipient, or amount.`
-  )
-);
+    `🔒 Privacy: settlement on NEAR private shard (FAR). Public indexers cannot see sender, recipient, or amount.`,
+    { reply_markup: kb }
+  );
+});
 
 bot.command("balance", (ctx) => {
   const user = ensureUser(ctx.from.id, ctx.from.username);
-  return ctx.reply(`Account: ${user.account}\nConfirmed: ${user.balance} USDC\nMode: ${BOT_MODE}`);
+  const kb = new InlineKeyboard()
+    .text("📤 Pay Someone", "pay")
+    .text("📊 History", "history")
+    .row()
+    .text("🏠 Home", "home");
+  return ctx.reply(
+    `💰 Your Balance\n\n` +
+    `Account: ${user.account}\n` +
+    `Balance: ${user.balance} USDC\n` +
+    `Mode: ${BOT_MODE}`,
+    { reply_markup: kb }
+  );
 });
 
 bot.command("pay", async (ctx) => {
@@ -252,10 +276,106 @@ bot.command("request", async (ctx) => {
 bot.command("history", (ctx) => {
   const state = loadState();
   const mine = state.txs.filter((t) => String(t.fromTelegramId) === String(ctx.from.id)).slice(-10);
-  if (mine.length === 0) return ctx.reply("No transactions yet.");
+  const kb = new InlineKeyboard()
+    .text("📤 Pay Someone", "pay")
+    .text("🏠 Home", "home");
+  if (mine.length === 0) return ctx.reply("No transactions yet.", { reply_markup: kb });
   return ctx.reply(
-    `Last ${mine.length} transactions:\n\n` +
-    mine.map((t) => `• ${t.amount} ${t.asset} → ${t.to}\n  intent ${t.intentHash.slice(0, 12)}…`).join("\n")
+    `📊 Last ${mine.length} transactions:\n\n` +
+    mine.map((t) => `• ${t.amount} ${t.asset} → ${t.to}\n  intent ${t.intentHash.slice(0, 12)}…`).join("\n"),
+    { reply_markup: kb }
+  );
+});
+
+
+// ---------- Button callback handlers ----------
+bot.callbackQuery("balance", (ctx) => {
+  const user = ensureUser(ctx.from.id, ctx.from.username);
+  const kb = new InlineKeyboard()
+    .text("📤 Pay Someone", "pay")
+    .text("📊 History", "history")
+    .row()
+    .text("🏠 Home", "home");
+  return ctx.reply(
+    `💰 Your Balance\n\n` +
+    `Account: ${user.account}\n` +
+    `Balance: ${user.balance} USDC\n` +
+    `Mode: ${BOT_MODE}`,
+    { reply_markup: kb }
+  );
+});
+
+bot.callbackQuery("pay", (ctx) => {
+  const kb = new InlineKeyboard()
+    .text("🏠 Home", "home");
+  return ctx.reply(
+    `📤 Pay Someone\n\n` +
+    `Use the command:\n` +
+    `  /pay @username 10 USDC\n` +
+    `  /pay <address> 10 USDC\n\n` +
+    `Example: /pay @friend 5 USDC`,
+    { reply_markup: kb }
+  );
+});
+
+bot.callbackQuery("history", (ctx) => {
+  const state = loadState();
+  const mine = state.txs.filter((t) => String(t.fromTelegramId) === String(ctx.from.id)).slice(-10);
+  const kb = new InlineKeyboard()
+    .text("📤 Pay Someone", "pay")
+    .text("🏠 Home", "home");
+  if (mine.length === 0) return ctx.reply("No transactions yet.", { reply_markup: kb });
+  return ctx.reply(
+    `📊 Last ${mine.length} transactions:\n\n` +
+    mine.map((t) => `• ${t.amount} ${t.asset} → ${t.to}\n  intent ${t.intentHash.slice(0, 12)}…`).join("\n"),
+    { reply_markup: kb }
+  );
+});
+
+bot.callbackQuery("split", (ctx) => {
+  const kb = new InlineKeyboard()
+    .text("🏠 Home", "home");
+  return ctx.reply(
+    `⚡ Split a Bill\n\n` +
+    `Use the command:\n` +
+    `  /split 50 USDC @a @b @c\n\n` +
+    `Example: /split 30 USDC @friend1 @friend2`,
+    { reply_markup: kb }
+  );
+});
+
+bot.callbackQuery("home", (ctx) => {
+  const user = ensureUser(ctx.from.id, ctx.from.username);
+  const kb = new InlineKeyboard()
+    .text("💰 Check Balance", "balance")
+    .text("📤 Pay Someone", "pay")
+    .row()
+    .text("📊 History", "history")
+    .text("❓ Help", "help")
+    .row()
+    .text("⚡ Split Bill", "split");
+  return ctx.reply(
+    `Welcome to IntentsPay 👋\n\n` +
+    `Pay anyone via Telegram — without broadcasting who paid whom and how much.\n\n` +
+    `Your private account: ${user.account}\n` +
+    `Balance: ${user.balance} USDC (demo)\n\n` +
+    `Tap a button below:`,
+    { reply_markup: kb }
+  );
+});
+
+bot.callbackQuery("help", (ctx) => {
+  const kb = new InlineKeyboard()
+    .text("🏠 Home", "home");
+  return ctx.reply(
+    `IntentsPay — confidential payments on NEAR Intents\n\n` +
+    `Commands:\n` +
+    `  /pay @user 10 USDC    Pay a friend\n` +
+    `  /balance              Check balance\n` +
+    `  /split 50 USDC @a @b  Split a bill\n` +
+    `  /history              Recent transactions\n\n` +
+    `🔒 Settlement on NEAR private shard (FAR).`,
+    { reply_markup: kb }
   );
 });
 

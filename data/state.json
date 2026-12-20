@@ -1,0 +1,77 @@
+{
+  "users": {
+    "841550433": {
+      "account": "chamatamu.intentspay.near",
+      "username": "chamatamu",
+      "balance": 195,
+      "createdAt": "2026-12-20T00:00:00.000Z",
+      "role": "owner"
+    },
+    "1603011600": {
+      "account": "intentspay-w1zgr9.near",
+      "username": "magrisya0xa",
+      "balance": 5,
+      "createdAt": "2026-12-20T16:18:50.836Z"
+    },
+    "1947091709": {
+      "account": "intentspay-19h0r1m.near",
+      "username": "Shunaox",
+      "balance": 100,
+      "createdAt": "2026-12-20T16:31:55.652Z"
+    }
+  },
+  "txs": [
+    {
+      "id": 1797783414522,
+      "from": "chamatamu.intentspay.near",
+      "fromTelegramId": "841550433",
+      "to": "chamatamu.intentspay.near",
+      "amount": 5,
+      "asset": "USDC",
+      "intentHash": "0xafca9ed4db756684d55f2071cfeb1d4b",
+      "destinationTx": "0xc6cc1da18c7d77298a5e3432f9473b13c7d462ba72b2b4a08b8ec3d0aa40e1f0",
+      "confidentiality": "basic",
+      "settled": "FAR (private shard)",
+      "createdAt": "2026-12-20T16:16:54.522Z"
+    },
+    {
+      "id": 1797783605500,
+      "from": "intentspay-w1zgr9.near",
+      "fromTelegramId": "1603011600",
+      "to": "chamatamu.intentspay.near",
+      "amount": 10,
+      "asset": "USDC",
+      "intentHash": "0xda133d3ffe77539b32fefa31a8560bd9",
+      "destinationTx": "0xea0fd12aa546325e54bc062c7fea05941c4c54bd020ed19ee0664beabe15b33a",
+      "confidentiality": "basic",
+      "settled": "FAR (private shard)",
+      "createdAt": "2026-12-20T16:20:05.500Z"
+    },
+    {
+      "id": 1797784274538,
+      "from": "chamatamu.intentspay.near",
+      "fromTelegramId": "841550433",
+      "to": "intentspay-w1zgr9.near",
+      "amount": 5,
+      "asset": "USDC",
+      "intentHash": "0xbab8e7be5d0a9a3a3b2523d9d619fcf4",
+      "destinationTx": "0x88f099c841dc1d9cfd57fdfdb028cefbea082dbca532becb65add0cd2a1c8306",
+      "confidentiality": "basic",
+      "settled": "FAR (private shard)",
+      "createdAt": "2026-12-20T16:31:14.538Z"
+    },
+    {
+      "id": 1797784300223,
+      "from": "intentspay-w1zgr9.near",
+      "fromTelegramId": "1603011600",
+      "to": "chamatamu.intentspay.near",
+      "amount": 90,
+      "asset": "USDC",
+      "intentHash": "0xa5d444feca4360b6de8afc676784ecec",
+      "destinationTx": "0x4a239153334adc33ae90d289c568a57863e6c35fb9c2afb05173b1557bb46435",
+      "confidentiality": "basic",
+      "settled": "FAR (private shard)",
+      "createdAt": "2026-12-20T16:31:40.223Z"
+    }
+  ]
+}
