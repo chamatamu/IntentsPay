@@ -130,7 +130,10 @@ bot.command("start", (ctx) => {
     .text("📊 History", "history")
     .text("❓ Help", "help")
     .row()
-    .text("⚡ Split Bill", "split");
+    .text("⚡ Split Bill", "split")
+    .row()
+    .text("🎉 Tip", "tip")
+    .text("🌧️ Rain", "rain");
   return ctx.reply(
     `Welcome to IntentsPay 👋\n\n` +
     `Pay anyone via Telegram — without broadcasting who paid whom and how much.\n\n` +
@@ -158,7 +161,10 @@ bot.command("help", (ctx) => {
     `  /balance              Check balance\n` +
     `  /split 50 USDC @a @b  Split a bill\n` +
     `  /request @user 20 USDC  Request payment\n` +
-    `  /history              Recent transactions\n\n` +
+    `  /history              Recent transactions\n` +
+    `  /tip @user 5 USDC     Tip in group\n` +
+    `  /rain 10 USDC         Rain on group\n` +
+    `  /airdrop 10 USDC      Airdrop to all\n\n` +
     `🔒 Privacy: settlement on NEAR private shard (FAR). Public indexers cannot see sender, recipient, or amount.`,
     { reply_markup: kb }
   );
@@ -354,6 +360,214 @@ bot.callbackQuery("help", async (ctx) => {
   const kb = new InlineKeyboard()
     .text("🏠 Home", "home");
   const text = `IntentsPay — confidential payments on NEAR Intents\n\nCommands:\n  /pay @user 10 USDC    Pay a friend\n  /balance              Check balance\n  /split 50 USDC @a @b  Split a bill\n  /history              Recent transactions\n\n🔒 Settlement on NEAR private shard (FAR).`;
+  try { await ctx.editMessageText(text, { reply_markup: kb }); }
+  catch { await ctx.reply(text, { reply_markup: kb }); }
+});
+
+
+// ---------- Group features: Tip & Rain ----------
+
+// /tip @user 5 USDC — tip a specific user in a group
+bot.command("tip", async (ctx) => {
+  const args = ctx.match?.toString().trim().split(/\s+/) || [];
+  if (args.length < 2) {
+    return ctx.reply("Usage: /tip @user 5 USDC", {
+      reply_markup: new InlineKeyboard().text("🏠 Home", "home"),
+    });
+  }
+
+  const [targetRaw, amountRaw, assetRaw] = args;
+  const amount = parseFloat(amountRaw);
+  const asset = (assetRaw || "USDC").toUpperCase();
+  if (!Number.isFinite(amount) || amount <= 0) return ctx.reply("Amount must be positive.");
+
+  // Resolve target user
+  let toAccount = targetRaw;
+  let targetName = targetRaw;
+  if (targetRaw.startsWith("@")) {
+    const state = loadState();
+    const targetUser = Object.values(state.users).find((u) => u.username === targetRaw.slice(1));
+    if (!targetUser) {
+      // Auto-register target
+      const fakeId = "group_" + targetRaw.slice(1);
+      ensureUser(fakeId, targetRaw.slice(1));
+      const state2 = loadState();
+      toAccount = state2.users[fakeId].account;
+      targetName = targetRaw;
+    } else {
+      toAccount = targetUser.account;
+      targetName = targetRaw;
+    }
+  }
+
+  try {
+    const tx = await executeConfidentialPayment({
+      fromTelegramId: ctx.from.id,
+      toAccount,
+      amount,
+      asset,
+    });
+
+    const kb = new InlineKeyboard()
+      .text("🎉 Tip Another", "tip")
+      .text("🌧️ Rain", "rain")
+      .row()
+      .text("🏠 Home", "home");
+
+    return ctx.reply(
+      `🎉 Tip sent!\n\n` +
+      `From: @${ctx.from.username || ctx.from.id}\n` +
+      `To: ${targetName}\n` +
+      `Amount: ${amount} ${asset}\n` +
+      `Intent: ${tx.intentHash.slice(0, 14)}…\n\n` +
+      `🔒 Private settlement on NEAR FAR shard.`,
+      { reply_markup: kb }
+    );
+  } catch (err) {
+    return ctx.reply(`❌ ${err.message}`);
+  }
+});
+
+// /rain 10 USDC — distribute to active users in the group
+bot.command("rain", async (ctx) => {
+  const args = ctx.match?.toString().trim().split(/\s+/) || [];
+  if (args.length < 1) {
+    return ctx.reply("Usage: /rain 10 USDC [@user1 @user2 ...]", {
+      reply_markup: new InlineKeyboard().text("🏠 Home", "home"),
+    });
+  }
+
+  const [amountRaw, assetRaw, ...targets] = args;
+  const amount = parseFloat(amountRaw);
+  const asset = (assetRaw || "USDC").toUpperCase();
+  if (!Number.isFinite(amount) || amount <= 0) return ctx.reply("Amount must be positive.");
+
+  // If no targets specified, rain on recent group members (demo: use registered users)
+  let recipients = targets;
+  if (recipients.length === 0) {
+    const state = loadState();
+    // Get up to 5 random registered users (excluding sender)
+    const allUsers = Object.entries(state.users)
+      .filter(([id]) => id !== String(ctx.from.id))
+      .slice(0, 5);
+    recipients = allUsers.map(([_, u]) => u.username);
+    if (recipients.length === 0) {
+      return ctx.reply("No active users to rain on. Use /rain 10 USDC @user1 @user2 to specify targets.");
+    }
+  }
+
+  const share = Number((amount / recipients.length).toFixed(6));
+  const results = [];
+
+  for (const t of recipients) {
+    let toAccount = t;
+    let targetName = t;
+    if (t.startsWith("@")) {
+      const state = loadState();
+      const targetUser = Object.values(state.users).find((u) => u.username === t.slice(1));
+      if (targetUser) {
+        toAccount = targetUser.account;
+      } else {
+        // Auto-register
+        const fakeId = "group_" + t.slice(1);
+        ensureUser(fakeId, t.slice(1));
+        const state2 = loadState();
+        toAccount = state2.users[fakeId].account;
+      }
+      targetName = t;
+    }
+
+    try {
+      await executeConfidentialPayment({
+        fromTelegramId: ctx.from.id,
+        toAccount,
+        amount: share,
+        asset,
+      });
+      results.push(`${targetName}: ${share} ${asset} ✓`);
+    } catch (err) {
+      results.push(`${targetName}: ${err.message}`);
+    }
+  }
+
+  const kb = new InlineKeyboard()
+    .text("🌧️ Rain Again", "rain")
+    .text("🎉 Tip", "tip")
+    .row()
+    .text("🏠 Home", "home");
+
+  return ctx.reply(
+    `🌧️ Rain!\n\n` +
+    `Total: ${amount} ${asset} across ${recipients.length} users\n` +
+    `Each: ${share} ${asset}\n\n` +
+    results.join("\n") +
+    `\n\n🔒 Private settlement on NEAR FAR shard.`,
+    { reply_markup: kb }
+  );
+});
+
+// /airdrop 10 USDC — airdrop to everyone in the group (same as rain but with all members)
+bot.command("airdrop", async (ctx) => {
+  const args = ctx.match?.toString().trim().split(/\s+/) || [];
+  if (args.length < 1) return ctx.reply("Usage: /airdrop 10 USDC");
+
+  const [amountRaw, assetRaw] = args;
+  const amount = parseFloat(amountRaw);
+  const asset = (assetRaw || "USDC").toUpperCase();
+  if (!Number.isFinite(amount) || amount <= 0) return ctx.reply("Amount must be positive.");
+
+  const state = loadState();
+  const allUsers = Object.entries(state.users)
+    .filter(([id]) => id !== String(ctx.from.id))
+    .slice(0, 10); // max 10 for demo
+
+  if (allUsers.length === 0) return ctx.reply("No users to airdrop to.");
+
+  const share = Number((amount / allUsers.length).toFixed(6));
+  const results = [];
+
+  for (const [id, user] of allUsers) {
+    try {
+      await executeConfidentialPayment({
+        fromTelegramId: ctx.from.id,
+        toAccount: user.account,
+        amount: share,
+        asset,
+      });
+      results.push(`@${user.username}: ${share} ${asset} ✓`);
+    } catch (err) {
+      results.push(`@${user.username}: ${err.message}`);
+    }
+  }
+
+  const kb = new InlineKeyboard()
+    .text("🌧️ Rain", "rain")
+    .text("🎉 Tip", "tip")
+    .row()
+    .text("🏠 Home", "home");
+
+  return ctx.reply(
+    `🪂 Airdrop!\n\n` +
+    `Total: ${amount} ${asset} across ${allUsers.length} users\n` +
+    `Each: ${share} ${asset}\n\n` +
+    results.join("\n"),
+    { reply_markup: kb }
+  );
+});
+
+// Callback handlers for tip/rain buttons
+bot.callbackQuery("tip", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const kb = new InlineKeyboard().text("🏠 Home", "home");
+  const text = `🎉 Tip Someone\n\nUse the command:\n  /tip @user 5 USDC\n\nExample: /tip @friend 10 USDC`;
+  try { await ctx.editMessageText(text, { reply_markup: kb }); }
+  catch { await ctx.reply(text, { reply_markup: kb }); }
+});
+
+bot.callbackQuery("rain", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const kb = new InlineKeyboard().text("🏠 Home", "home");
+  const text = `🌧️ Rain on Group\n\nUse the command:\n  /rain 10 USDC\n  /rain 10 USDC @user1 @user2\n\nDistributes crypto to active users.`;
   try { await ctx.editMessageText(text, { reply_markup: kb }); }
   catch { await ctx.reply(text, { reply_markup: kb }); }
 });
