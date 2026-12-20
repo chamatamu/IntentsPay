@@ -1,3 +1,9 @@
+
+<img width="1920" height="960" alt="Logo, dark" src="https://github.com/user-attachments/assets/bff03676-ece8-49ed-b79b-7b8ceae74677" />
+
+
+
+
 # IntentsPay
 
 **Confidential payments on Telegram, powered by NEAR Intents.**
