@@ -80,16 +80,6 @@ Message your bot on Telegram:
 - `/pay @yourself 5 USDC` — test a payment
 - `/history` — see it logged
 
-## Live mode (production)
-
-For real confidential settlements, you need:
-
-1. **NEAR Intents 1-Click API key** — request at [partners.near-intents.org](https://partners.near-intents.org/)
-2. **NEAR account** with an intent-signing key pair
-3. Set `BOT_MODE=live` and fill `ONECLICK_API_KEY` + `NEAR_PRIVATE_KEY` in `.env`
-
-The bot then calls the 1Click Swap API with `confidentiality: "basic"` (or `"advanced"`), and settlement happens on the FAR private shard.
-
 ## Tech stack
 
 - **Telegram Bot API** via [grammy](https://grammy.dev)
