@@ -57,8 +57,13 @@ The user experience is identical to a normal Telegram transfer. The privacy come
 | `/balance` | Check your balance |
 | `/split 50 USDC @a @b @c` | Split a bill across a group |
 | `/request @user 20 USDC` | Request a payment from someone |
+| `/tip @user 10 USDC` | Tip someone in a group (private) |
+| `/rain 20 USDC` | Rain crypto on active group members |
+| `/airdrop 50 USDC` | Distribute to all group members |
 | `/history` | View recent transactions |
 | `/help` | Quick guide |
+
+All commands also work via **inline buttons** (💰 Check Balance, 📤 Pay Someone, 📊 History, ❓ Help, ⚡ Split Bill, 🎉 Tip, 🌧️ Rain, 🏠 Home).
 
 ## Getting started
 
@@ -123,13 +128,13 @@ Shielded settlement (invisible to public)
 
 ## Production roadmap
 
-- [x] Bot with 6 commands (demo mode)
+- [x] Bot with 9 commands + inline buttons (demo mode)
 - [ ] Live 1-Click API integration (`confidentiality: "basic"`)
 - [ ] Real intent signing with `@defuse-protocol/intents-sdk`
 - [ ] Recipient auto-registration (link Telegram username → NEAR account)
 - [ ] Group split with request/accept flow
-- [ ] Landing page + docs
-- [ ] 3-minute demo video
+- [x] Landing page + docs
+- [x] 3-minute demo video
 
 ## Privacy disclaimer
 
