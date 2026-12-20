@@ -78,7 +78,7 @@ function ensureUser(telegramId, username) {
 // ---------- Intents execution (demo implementation) ----------
 // In live mode this calls the 1Click Swap API with `confidentiality: "basic"`.
 // Reference: https://docs.near-intents.org/integration/distribution-channels/1click-api/quickstart/confidential-swaps
-async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, asset }) {
+async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, asset, label = "Payment" }) {
   const state = loadState();
   const from = state.users[fromTelegramId];
   if (!from) throw new Error("Sender not registered — run /start first.");
@@ -115,6 +115,26 @@ async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, a
   };
   state.txs.push(tx);
   saveState(state);
+
+  // Notify the recipient if they're a real Telegram user who has started the bot.
+  const recipientKey = Object.keys(state.users).find(
+    (id) => state.users[id].account === toAccount && /^\d+$/.test(id)
+  );
+  if (recipientKey && String(recipientKey) !== String(fromTelegramId)) {
+    try {
+      await bot.api.sendMessage(
+        recipientKey,
+        `💰 You received ${amount} ${asset}\n\n` +
+          `From: ${from.username ? "@" + from.username : "someone"}\n` +
+          `Type: ${label}\n` +
+          `New balance: ${toUser.balance} ${asset}\n\n` +
+          `🔒 Settled on NEAR private shard (FAR).`
+      );
+    } catch (e) {
+      console.log("[notify] could not message", recipientKey, "-", e.message);
+    }
+  }
+
   return tx;
 }
 
@@ -216,6 +236,7 @@ bot.command("pay", async (ctx) => {
       toAccount,
       amount,
       asset,
+      label: "Payment",
     });
     return ctx.reply(
       `✅ Sent\n\n` +
@@ -252,7 +273,7 @@ bot.command("split", async (ctx) => {
       toAccount = u.account;
     }
     try {
-      await executeConfidentialPayment({ fromTelegramId: ctx.from.id, toAccount, amount: share, asset });
+      await executeConfidentialPayment({ fromTelegramId: ctx.from.id, toAccount, amount: share, asset, label: "Split bill" });
       results.push(`${t}: ${share} ${asset} ✓`);
     } catch (err) {
       results.push(`${t}: ${err.message}`);
@@ -347,6 +368,7 @@ bot.callbackQuery(/^reqpay:(.+)$/, async (ctx) => {
       toAccount: requester.account,
       amount: req.amount,
       asset: req.asset,
+      label: "Payment request",
     });
     req.status = "paid";
     req.paidAt = new Date().toISOString();
@@ -504,6 +526,7 @@ bot.command("tip", async (ctx) => {
       toAccount,
       amount,
       asset,
+      label: "Tip",
     });
 
     const kb = new InlineKeyboard()
@@ -581,6 +604,7 @@ bot.command("rain", async (ctx) => {
         toAccount,
         amount: share,
         asset,
+        label: "Rain",
       });
       results.push(`${targetName}: ${share} ${asset} ✓`);
     } catch (err) {
@@ -631,6 +655,7 @@ bot.command("airdrop", async (ctx) => {
         toAccount: user.account,
         amount: share,
         asset,
+        label: "Airdrop",
       });
       results.push(`@${user.username}: ${share} ${asset} ✓`);
     } catch (err) {
