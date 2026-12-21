@@ -225,7 +225,8 @@ bot.command("help", (ctx) => {
     `  /history                 Recent transactions\n` +
     `  /status                  Bot health & stats\n\n` +
     `Group commands (add the bot to a group first):\n` +
-    `  /tip @user 10 USDC       Tip someone in the group (private)\n` +
+    `  /tip @user 10 USDC       Tip someone (private)\n` +
+    `  /tip 5 USDC (reply)      Tip the person you replied to\n` +
     `  /rain 20 USDC [@a @b]    Rain on active group members\n` +
     `  /airdrop 50 USDC         Distribute to all group members\n\n` +
     `🔒 Privacy: settlement on NEAR private shard (FAR). Public indexers cannot see sender, recipient, or amount.`,
@@ -639,7 +640,7 @@ bot.callbackQuery("help", async (ctx) => {
   await ctx.answerCallbackQuery();
   const kb = new InlineKeyboard()
     .text("🏠 Home", "home");
-  const text = `IntentsPay — confidential payments on NEAR Intents\n\nDM:\n  /pay @user 10 USDC     Pay a friend\n  /balance               Check balance\n  /split 50 USDC @a @b   Split a bill\n  /request @user 20 USDC Request payment\n  /invoice 20 USDC       Private invoice link\n  /history               Recent transactions\n  /status                Bot health & stats\n\nGroup (add bot to a group):\n  /tip @user 10 USDC     Tip someone (private)\n  /rain 20 USDC [@a @b]  Rain on active members\n  /airdrop 50 USDC       Distribute to all members\n\n🔒 Settlement on NEAR private shard (FAR).`;
+  const text = `IntentsPay — confidential payments on NEAR Intents\n\nDM:\n  /pay @user 10 USDC     Pay a friend\n  /balance               Check balance\n  /split 50 USDC @a @b   Split a bill\n  /request @user 20 USDC Request payment\n  /invoice 20 USDC       Private invoice link\n  /history               Recent transactions\n  /status                Bot health & stats\n\nGroup (add bot to a group):\n  /tip @user 10 USDC     Tip someone (private)\n  /tip 5 USDC (reply)    Tip who you replied to\n  /rain 20 USDC [@a @b]  Rain on active members\n  /airdrop 50 USDC       Distribute to all members\n\n🔒 Settlement on NEAR private shard (FAR).`;
   try { await ctx.editMessageText(text, { reply_markup: kb }); }
   catch { await ctx.reply(text, { reply_markup: kb }); }
 });
