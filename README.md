@@ -88,6 +88,8 @@ Message your bot on Telegram:
 - **NEAR Intents 1-Click API** (cross-chain confidential swaps)
 - **`@defuse-protocol/intents-sdk`** (intent signing + versioned nonces)
 - **Node.js 26** (ESM modules)
+- Test suite (node:test) + GitHub Actions CI
+- Dockerfile + systemd service (auto-restart)
 - Local JSON store (demo) — swap for a real DB in production
 
 ## Architecture
@@ -106,11 +108,20 @@ Shielded settlement (invisible to public)
 
 ## Production roadmap
 
-- [x] Bot with 9 commands + inline buttons (demo mode)
-- [x] Live 1-Click API integration (`confidentiality: "basic"`)
-- [x] Real intent signing with `@defuse-protocol/intents-sdk`
+Done during the hackathon:
+- [x] Bot with 13 commands + inline buttons (demo mode)
+- [x] Private invoice deep-links — amount never touches the chain
+- [x] Incoming-payment notifications across every flow
+- [x] Interactive browser demo on the landing page
+- [x] Test suite (7 unit tests) + CI on every push
+- [x] Dockerfile for one-command deploy
 - [x] Landing page + docs
-- [x] 3-minute demo video
+
+Next up (not yet built — honest about it):
+- [ ] Live 1-Click API integration (`confidentiality: "basic"`) — needs an API key from partners.near-intents.org
+- [ ] Real intent signing with `@defuse-protocol/intents-sdk`
+- [ ] Recipient auto-registration (link Telegram username to NEAR account)
+- [ ] Group split with request/accept flow
 
 ## Privacy disclaimer
 
