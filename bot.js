@@ -22,6 +22,7 @@ import { config } from "dotenv";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { money, demoAccountFor, computeShares, findUserByUsername, intentShort } from "./lib.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -48,21 +49,8 @@ function loadState() {
   try { return JSON.parse(readFileSync(STATE_FILE, "utf8")); }
   catch { return { users: {}, txs: [] }; }
 }
-// Display helper: trims float dust (118.999999 -> 119.00)
-function money(n) {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return "0";
-  return Number.isInteger(v) ? String(v) : v.toFixed(2);
-}
-
 function saveState(state) {
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
-}
-
-// Deterministic fake NEAR account for demo mode (never used for live signing)
-function demoAccountFor(telegramId) {
-  const hash = Array.from(String(telegramId)).reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  return `intentspay-${hash.toString(36)}.near`;
 }
 
 function ensureUser(telegramId, username) {
@@ -269,7 +257,7 @@ bot.command("split", async (ctx) => {
   if (!Number.isFinite(amount) || amount <= 0) return ctx.reply("Amount must be positive.");
   if (targets.length === 0) return ctx.reply("List at least one recipient.");
 
-  const share = Number((amount / targets.length).toFixed(6));
+  const share = computeShares(amount, targets.length)[0];
   const results = [];
   for (const t of targets) {
     const state = loadState();
@@ -301,7 +289,7 @@ bot.command("request", async (ctx) => {
   ensureUser(ctx.from.id, ctx.from.username);
   const state = loadState();
   const uname = targetRaw.replace(/^@/, "").toLowerCase();
-  const hit = Object.entries(state.users).find(([, u]) => (u.username || "").toLowerCase() === uname);
+  const hit = findUserByUsername(state, targetRaw);
   const requesterName = `@${ctx.from.username || ctx.from.id}`;
 
   const reqId = String(Date.now());
@@ -584,10 +572,11 @@ bot.command("rain", async (ctx) => {
     }
   }
 
-  const share = Number((amount / recipients.length).toFixed(6));
+  const shares = computeShares(amount, recipients.length);
   const results = [];
 
-  for (const t of recipients) {
+  for (let i = 0; i < recipients.length; i++) {
+    const t = recipients[i];
     let toAccount = t;
     let targetName = t;
     if (t.startsWith("@")) {
@@ -609,11 +598,11 @@ bot.command("rain", async (ctx) => {
       await executeConfidentialPayment({
         fromTelegramId: ctx.from.id,
         toAccount,
-        amount: share,
+        amount: shares[i],
         asset,
         label: "Rain",
       });
-      results.push(`${targetName}: ${share} ${asset} ✓`);
+      results.push(`${targetName}: ${shares[i]} ${asset} ✓`);
     } catch (err) {
       results.push(`${targetName}: ${err.message}`);
     }
@@ -628,7 +617,7 @@ bot.command("rain", async (ctx) => {
   return ctx.reply(
     `🌧️ Rain!\n\n` +
     `Total: ${amount} ${asset} across ${recipients.length} users\n` +
-    `Each: ${share} ${asset}\n\n` +
+    `Per user: ${shares[0]} ${asset}\n\n` +
     results.join("\n") +
     `\n\n🔒 Private settlement on NEAR FAR shard.`,
     { reply_markup: kb }
@@ -652,19 +641,20 @@ bot.command("airdrop", async (ctx) => {
 
   if (allUsers.length === 0) return ctx.reply("No users to airdrop to.");
 
-  const share = Number((amount / allUsers.length).toFixed(6));
+  const shares = computeShares(amount, allUsers.length);
   const results = [];
 
-  for (const [id, user] of allUsers) {
+  for (let i = 0; i < allUsers.length; i++) {
+    const [, user] = allUsers[i];
     try {
       await executeConfidentialPayment({
         fromTelegramId: ctx.from.id,
         toAccount: user.account,
-        amount: share,
+        amount: shares[i],
         asset,
         label: "Airdrop",
       });
-      results.push(`@${user.username}: ${share} ${asset} ✓`);
+      results.push(`@${user.username}: ${shares[i]} ${asset} ✓`);
     } catch (err) {
       results.push(`@${user.username}: ${err.message}`);
     }
@@ -679,7 +669,7 @@ bot.command("airdrop", async (ctx) => {
   return ctx.reply(
     `🪂 Airdrop!\n\n` +
     `Total: ${amount} ${asset} across ${allUsers.length} users\n` +
-    `Each: ${share} ${asset}\n\n` +
+    `Per user: ${shares[0]} ${asset}\n\n` +
     results.join("\n"),
     { reply_markup: kb }
   );

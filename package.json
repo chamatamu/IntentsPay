@@ -1,11 +1,12 @@
 {
   "name": "intentspay",
   "version": "0.1.0",
-  "description": "IntentsPay — confidential payments Telegram bot on NEAR Intents",
+  "description": "IntentsPay \u2014 confidential payments Telegram bot on NEAR Intents",
   "type": "module",
   "scripts": {
     "dev": "node bot.js",
-    "test": "node test.js"
+    "test": "node --test test/",
+    "start": "node bot.js"
   },
   "dependencies": {
     "dotenv": "^16.6.1",
