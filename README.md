@@ -66,6 +66,8 @@ The user experience is identical to a normal Telegram transfer. The privacy come
 | `/tip @user 10 USDC` | Tip someone in a group (private) |
 | `/rain 20 USDC` | Rain crypto on active group members |
 | `/airdrop 50 USDC` | Distribute to all group members |
+| `/invoice 20 USDC [note]` | Create a private invoice link (amount travels in the link, not on-chain) |
+| `/status` | Bot health & stats |
 | `/history` | View recent transactions |
 | `/help` | Quick guide |
 
