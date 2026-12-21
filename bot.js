@@ -648,35 +648,61 @@ bot.callbackQuery("help", async (ctx) => {
 // ---------- Group features: Tip & Rain ----------
 
 // /tip @user 5 USDC — tip a specific user in a group
+// /tip 5 USDC (as a reply to someone's message) — tip them without a username
 bot.command("tip", async (ctx) => {
   if (rateLimited(ctx)) return ctx.reply("⏳ Easy — one payment action every 3 seconds.");
   const args = ctx.match?.toString().trim().split(/\s+/) || [];
-  if (args.length < 2) {
-    return ctx.reply("Usage: /tip @user 5 USDC", {
-      reply_markup: new InlineKeyboard().text("🏠 Home", "home"),
-    });
+
+  // Reply-mode: /tip 5 USDC while replying to a message
+  const replied = ctx.message?.reply_to_message;
+  const replyMode = replied && replied.from && !replied.from.is_bot
+    && args.length >= 2 && !args[0].startsWith("@");
+
+  let targetRaw, amountRaw, assetRaw;
+  let replyTargetId = null, replyTargetUsername = null;
+
+  if (replyMode) {
+    [amountRaw, assetRaw] = args;
+    replyTargetId = String(replied.from.id);
+    replyTargetUsername = replied.from.username || null;
+    targetRaw = replyTargetUsername ? "@" + replyTargetUsername : `user ${replied.from.first_name || replyTargetId}`;
+  } else {
+    if (args.length < 2) {
+      const usage = "Usage:\n  /tip @user 5 USDC\n  or reply to someone: /tip 5 USDC";
+      return ctx.reply(usage, {
+        reply_markup: new InlineKeyboard().text("🏠 Home", "home"),
+      });
+    }
+    [targetRaw, amountRaw, assetRaw] = args;
   }
 
-  const [targetRaw, amountRaw, assetRaw] = args;
   const amount = parseFloat(amountRaw);
   const asset = (assetRaw || "USDC").toUpperCase();
   if (!Number.isFinite(amount) || amount <= 0) return ctx.reply("Amount must be positive.");
+  if (replyTargetId && String(replyTargetId) === String(ctx.from.id)) {
+    return ctx.reply("Nice try — you can't tip yourself. 😄");
+  }
 
   // Resolve target user
   let toAccount = targetRaw;
   let targetName = targetRaw;
-  if (targetRaw.startsWith("@")) {
+  if (replyMode) {
+    // Real Telegram user: credit their real account (registered on the spot if new)
+    ensureUser(replyTargetId, replyTargetUsername);
     const state = loadState();
-    const targetUser = Object.values(state.users).find((u) => u.username === targetRaw.slice(1));
-    if (!targetUser) {
+    toAccount = state.users[replyTargetId].account;
+    targetName = replyTargetUsername ? "@" + replyTargetUsername : (replied.from.first_name || replyTargetId);
+  } else if (targetRaw.startsWith("@")) {
+    const hit = findUserByUsername(loadState(), targetRaw);
+    if (hit) {
+      toAccount = hit[1].account;
+      targetName = "@" + hit[1].username;
+    } else {
       // Auto-register target
       const fakeId = "group_" + targetRaw.slice(1);
       ensureUser(fakeId, targetRaw.slice(1));
       const state2 = loadState();
       toAccount = state2.users[fakeId].account;
-      targetName = targetRaw;
-    } else {
-      toAccount = targetUser.account;
       targetName = targetRaw;
     }
   }
