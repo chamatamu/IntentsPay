@@ -135,8 +135,43 @@ async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, a
 
 // ---------- Bot ----------
 const bot = new Bot(BOT_TOKEN);
+const STARTED_AT = Date.now();
 
-bot.command("start", (ctx) => {
+// Light per-user rate limit on money-moving commands (1 per 3s, in-memory)
+const lastMoneyCmd = new Map();
+function rateLimited(ctx) {
+  const now = Date.now();
+  const last = lastMoneyCmd.get(ctx.from.id) || 0;
+  if (now - last < 3000) return true;
+  lastMoneyCmd.set(ctx.from.id, now);
+  return false;
+}
+
+
+bot.command("start", async (ctx) => {
+  const payload = (ctx.payload || "").trim();
+  if (payload.startsWith("inv_")) {
+    const invId = payload.slice(4);
+    const state = loadState();
+    const inv = (state.invoices || []).find((v) => v.id === invId);
+    if (!inv) return ctx.reply("🧾 Invoice not found or expired.");
+    if (inv.status !== "open") return ctx.reply(`🧾 This invoice is already ${inv.status}.`);
+    if (String(ctx.from.id) === String(inv.fromTelegramId)) {
+      return ctx.reply("🧾 This is your own invoice — share the link with someone else.");
+    }
+
+    ensureUser(ctx.from.id, ctx.from.username);
+    const kb = new InlineKeyboard()
+      .text(`💸 Pay ${inv.amount} ${inv.asset}`, `invpay:${invId}`)
+      .row()
+      .text("❌ Decline", `invdecline:${invId}`);
+    return ctx.reply(
+      `🧾 Invoice from @${inv.fromUsername}\n\n` +
+      `Amount: ${inv.amount} ${inv.asset}\n` +
+      (inv.note ? `Note: ${inv.note}\n` : "") +
+      `\nTap Pay to settle privately on NEAR FAR shard.`
+    , { reply_markup: kb });
+  }
   const user = ensureUser(ctx.from.id, ctx.from.username);
   const kb = new InlineKeyboard()
     .text("💰 Check Balance", "balance")
@@ -176,7 +211,9 @@ bot.command("help", (ctx) => {
     `  /balance                 Check balance\n` +
     `  /split 50 USDC @a @b     Split a bill\n` +
     `  /request @user 20 USDC   Request payment\n` +
-    `  /history                 Recent transactions\n\n` +
+    `  /invoice 20 USDC [note]  Private invoice link\n` +
+    `  /history                 Recent transactions\n` +
+    `  /status                  Bot health & stats\n\n` +
     `Group commands (add the bot to a group first):\n` +
     `  /tip @user 10 USDC       Tip someone in the group (private)\n` +
     `  /rain 20 USDC [@a @b]    Rain on active group members\n` +
@@ -184,6 +221,23 @@ bot.command("help", (ctx) => {
     `🔒 Privacy: settlement on NEAR private shard (FAR). Public indexers cannot see sender, recipient, or amount.`,
     { reply_markup: kb }
   );
+});
+
+// /status — public health/stats for judges & ops (no PII)
+bot.command("status", (ctx) => {
+  const up = Math.floor((Date.now() - STARTED_AT) / 1000);
+  const h = Math.floor(up / 3600), m = Math.floor((up % 3600) / 60);
+  const state = loadState();
+  const kb = new InlineKeyboard().text("🏠 Home", "home");
+  return ctx.reply(
+    `🟢 IntentsPay status\n\n` +
+    `Mode: ${BOT_MODE}\n` +
+    `Uptime: ${h}h ${m}m\n` +
+    `Registered users: ${Object.keys(state.users).length}\n` +
+    `Settled transactions: ${state.txs.length}\n` +
+    `Version: 1.1.0\n\n` +
+    `🔒 Settlement: NEAR FAR private shard (demo simulation)`
+  , { reply_markup: kb });
 });
 
 bot.command("balance", (ctx) => {
@@ -203,6 +257,7 @@ bot.command("balance", (ctx) => {
 });
 
 bot.command("pay", async (ctx) => {
+  if (rateLimited(ctx)) return ctx.reply("⏳ Easy — one payment action every 3 seconds.");
   const args = ctx.match?.toString().trim().split(/\s+/) || [];
   if (args.length < 2) return ctx.reply("Usage: /pay @user 10 USDC   or   /pay <address> 10 USDC");
 
@@ -247,6 +302,7 @@ bot.command("pay", async (ctx) => {
 });
 
 bot.command("split", async (ctx) => {
+  if (rateLimited(ctx)) return ctx.reply("⏳ Easy — one payment action every 3 seconds.");
   const args = ctx.match?.toString().trim().split(/\s+/) || [];
   // /split 50 USDC @a @b @c
   if (args.length < 3) return ctx.reply("Usage: /split <amount> <asset> @user1 @user2 ...");
@@ -276,6 +332,52 @@ bot.command("split", async (ctx) => {
   }
 
   return ctx.reply(`Split ${amount} ${asset} across ${targets.length} people (${share} each):\n` + results.join("\n"));
+});
+
+
+// ---------- Private invoices (deep-link, nothing public) ----------
+// /invoice 20 USDC rent — creates a private invoice. Public chain observers see
+// nothing; the amount only travels inside the Telegram deep-link payload.
+bot.command("invoice", async (ctx) => {
+  if (rateLimited(ctx)) return ctx.reply("⏳ Easy — one payment action every 3 seconds.");
+  const args = ctx.match?.toString().trim().split(/\s+/) || [];
+  if (args.length < 2) {
+    return ctx.reply("Usage: /invoice 20 USDC [note]", {
+      reply_markup: new InlineKeyboard().text("🏠 Home", "home"),
+    });
+  }
+  const [amountRaw, assetRaw, ...noteParts] = args;
+  const amount = parseFloat(amountRaw);
+  const asset = (assetRaw || "USDC").toUpperCase();
+  if (!Number.isFinite(amount) || amount <= 0) return ctx.reply("Amount must be positive.");
+  const note = noteParts.join(" ").slice(0, 80);
+
+  ensureUser(ctx.from.id, ctx.from.username);
+  const state = loadState();
+  state.invoices = state.invoices || [];
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  state.invoices.push({
+    id,
+    fromTelegramId: String(ctx.from.id),
+    fromUsername: ctx.from.username || String(ctx.from.id),
+    amount,
+    asset,
+    note,
+    status: "open",
+    createdAt: new Date().toISOString(),
+  });
+  saveState(state);
+
+  const link = `https://t.me/Intentspaybot?start=inv_${id}`;
+  const kb = new InlineKeyboard().url("🔗 Open invoice", link).row().text("🏠 Home", "home");
+  return ctx.reply(
+    `🧾 Private invoice created\n\n` +
+    `Amount: ${amount} ${asset}\n` +
+    (note ? `Note: ${note}\n` : "") +
+    `Link: ${link}\n\n` +
+    `Anyone with the link sees the amount and can pay you in one tap.\n` +
+    `🔒 Public chain observers see nothing — the invoice lives inside the bot, not on-chain.`
+  , { reply_markup: kb, disable_web_page_preview: true });
 });
 
 bot.command("request", async (ctx) => {
@@ -394,6 +496,57 @@ bot.callbackQuery(/^reqdecline:(.+)$/, async (ctx) => {
   catch { await ctx.reply(text); }
 });
 
+// Pay / decline buttons on a private invoice (deep-link flow)
+bot.callbackQuery(/^invpay:(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const invId = ctx.match[1];
+  const state = loadState();
+  const inv = (state.invoices || []).find((v) => v.id === invId);
+  if (!inv) return ctx.reply("🧾 Invoice not found or expired.");
+  if (inv.status !== "open") return ctx.reply(`🧾 This invoice is already ${inv.status}.`);
+  if (String(ctx.from.id) === String(inv.fromTelegramId)) return ctx.answerCallbackQuery("That's your own invoice.");
+
+  ensureUser(ctx.from.id, ctx.from.username);
+  const owner = state.users[inv.fromTelegramId];
+  if (!owner) return ctx.reply("Invoice owner account not found.");
+
+  try {
+    const tx = await executeConfidentialPayment({
+      fromTelegramId: ctx.from.id,
+      toAccount: owner.account,
+      amount: inv.amount,
+      asset: inv.asset,
+      label: "Invoice",
+    });
+    inv.status = "paid";
+    inv.paidAt = new Date().toISOString();
+    saveState(state);
+    const text = `✅ Paid ${inv.amount} ${inv.asset} to @${inv.fromUsername}\n\nIntent: ${tx.intentHash.slice(0, 14)}…\n🔒 Private settlement on NEAR FAR shard.`;
+    const kb = new InlineKeyboard().text("🏠 Home", "home");
+    try { await ctx.editMessageText(text, { reply_markup: kb }); }
+    catch { await ctx.reply(text, { reply_markup: kb }); }
+    // notify owner
+    try {
+      await ctx.api.sendMessage(inv.fromTelegramId, `🧾 Invoice paid!\n\nFrom: @${ctx.from.username || ctx.from.id}\nAmount: ${inv.amount} ${inv.asset}\n${inv.note ? `Note: ${inv.note}\n` : ""}\n🔒 Settled privately on FAR.`);
+    } catch (e) {}
+  } catch (err) {
+    return ctx.reply(`❌ ${err.message}`);
+  }
+});
+
+bot.callbackQuery(/^invdecline:(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const invId = ctx.match[1];
+  const state = loadState();
+  const inv = (state.invoices || []).find((v) => v.id === invId);
+  if (!inv || inv.status !== "open") return;
+  inv.status = "declined";
+  saveState(state);
+  const text = `❌ Invoice declined.`;
+  try { await ctx.editMessageText(text); }
+  catch { await ctx.reply(text); }
+});
+
 bot.command("history", (ctx) => {
   const state = loadState();
   const mine = state.txs.filter((t) => String(t.fromTelegramId) === String(ctx.from.id)).slice(-10);
@@ -474,7 +627,7 @@ bot.callbackQuery("help", async (ctx) => {
   await ctx.answerCallbackQuery();
   const kb = new InlineKeyboard()
     .text("🏠 Home", "home");
-  const text = `IntentsPay — confidential payments on NEAR Intents\n\nDM:\n  /pay @user 10 USDC     Pay a friend\n  /balance               Check balance\n  /split 50 USDC @a @b   Split a bill\n  /request @user 20 USDC Request payment\n  /history               Recent transactions\n\nGroup (add bot to a group):\n  /tip @user 10 USDC     Tip someone (private)\n  /rain 20 USDC [@a @b]  Rain on active members\n  /airdrop 50 USDC       Distribute to all members\n\n🔒 Settlement on NEAR private shard (FAR).`;
+  const text = `IntentsPay — confidential payments on NEAR Intents\n\nDM:\n  /pay @user 10 USDC     Pay a friend\n  /balance               Check balance\n  /split 50 USDC @a @b   Split a bill\n  /request @user 20 USDC Request payment\n  /invoice 20 USDC       Private invoice link\n  /history               Recent transactions\n  /status                Bot health & stats\n\nGroup (add bot to a group):\n  /tip @user 10 USDC     Tip someone (private)\n  /rain 20 USDC [@a @b]  Rain on active members\n  /airdrop 50 USDC       Distribute to all members\n\n🔒 Settlement on NEAR private shard (FAR).`;
   try { await ctx.editMessageText(text, { reply_markup: kb }); }
   catch { await ctx.reply(text, { reply_markup: kb }); }
 });
@@ -484,6 +637,7 @@ bot.callbackQuery("help", async (ctx) => {
 
 // /tip @user 5 USDC — tip a specific user in a group
 bot.command("tip", async (ctx) => {
+  if (rateLimited(ctx)) return ctx.reply("⏳ Easy — one payment action every 3 seconds.");
   const args = ctx.match?.toString().trim().split(/\s+/) || [];
   if (args.length < 2) {
     return ctx.reply("Usage: /tip @user 5 USDC", {
@@ -546,6 +700,7 @@ bot.command("tip", async (ctx) => {
 
 // /rain 10 USDC — distribute to active users in the group
 bot.command("rain", async (ctx) => {
+  if (rateLimited(ctx)) return ctx.reply("⏳ Easy — one payment action every 3 seconds.");
   const args = ctx.match?.toString().trim().split(/\s+/) || [];
   if (args.length < 1) {
     return ctx.reply("Usage: /rain 10 USDC [@user1 @user2 ...]", {
@@ -626,6 +781,7 @@ bot.command("rain", async (ctx) => {
 
 // /airdrop 10 USDC — airdrop to everyone in the group (same as rain but with all members)
 bot.command("airdrop", async (ctx) => {
+  if (rateLimited(ctx)) return ctx.reply("⏳ Easy — one payment action every 3 seconds.");
   const args = ctx.match?.toString().trim().split(/\s+/) || [];
   if (args.length < 1) return ctx.reply("Usage: /airdrop 10 USDC");
 
