@@ -135,6 +135,13 @@ async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, a
 
 // ---------- Bot ----------
 const bot = new Bot(BOT_TOKEN);
+
+// Diagnostic: log every incoming update (text truncated, no secrets)
+bot.use(async (ctx, next) => {
+  const t = ctx.message?.text || ctx.callbackQuery?.data || ctx.updateType;
+  console.log("[upd] " + new Date().toISOString() + " " + (ctx.from?.username || ctx.from?.id || "?") + ": " + String(t).slice(0, 60));
+  return next();
+});
 const STARTED_AT = Date.now();
 
 // Light per-user rate limit on money-moving commands (1 per 3s, in-memory)
@@ -149,7 +156,10 @@ function rateLimited(ctx) {
 
 
 bot.command("start", async (ctx) => {
-  const payload = (ctx.payload || "").trim();
+  // Parse payload from raw text (ctx.payload is unreliable across grammy versions)
+  const rawText = ctx.message?.text || "";
+  const pm = rawText.match(/^\/start(?:@\w+)?\s+(.+)$/);
+  const payload = (pm ? pm[1] : (ctx.payload || "")).trim();
   if (payload.startsWith("inv_")) {
     const invId = payload.slice(4);
     const state = loadState();
@@ -374,9 +384,11 @@ bot.command("invoice", async (ctx) => {
     `🧾 Private invoice created\n\n` +
     `Amount: ${amount} ${asset}\n` +
     (note ? `Note: ${note}\n` : "") +
+    `Invoice ID: ${id}\n` +
     `Link: ${link}\n\n` +
     `Anyone with the link sees the amount and can pay you in one tap.\n` +
-    `🔒 Public chain observers see nothing — the invoice lives inside the bot, not on-chain.`
+    `🔒 Public chain observers see nothing — the invoice lives inside the bot, not on-chain.\n\n` +
+    `If the link does not open for them, they can also send "/start ID" to the bot (ID shown in your invoice message).`
   , { reply_markup: kb, disable_web_page_preview: true });
 });
 
