@@ -14,6 +14,8 @@ Pay anyone via Telegram — without broadcasting who paid whom and how much. Set
 
 Every onchain payment is public. Salary, rent, freelancer payouts, remittances — anyone watching the chain can see who paid whom and how much. IntentsPay makes that disappear without requiring users to install a wallet or understand crypto.
 
+**The distribution advantage:** Telegram has ~900M+ users — no new app, no seed phrase, no onboarding cliff. IntentsPay meets users where they already are, and makes privacy the default instead of an opt-in feature.
+
 **Real-world use cases:**
 - Freelancer payouts (private by default)
 - Paying rent / shared expenses
