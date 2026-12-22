@@ -704,7 +704,7 @@ function renderHistory(txs, page) {
   if (pages > 1) {
     kb.text("⬅️", `histpg:${p - 1}`).text(`${p + 1}/${pages}`, "histnone").text("➡️", `histpg:${p + 1}`).row();
   }
-  kb.text("📤 Pay Someone", "pay").text("🏠 Home", "home");
+  kb.text("🏠 Home", "home");
   return { text, kb, page: p, pages };
 }
 
@@ -713,7 +713,7 @@ bot.command("history", (ctx) => {
   const mine = myTxs(state, ctx.from.id);
   if (mine.length === 0) {
     return ctx.reply("No transactions yet.", {
-      reply_markup: new InlineKeyboard().text("📤 Pay Someone", "pay").text("🏠 Home", "home"),
+      reply_markup: new InlineKeyboard().text("🏠 Home", "home"),
     });
   }
   const view = renderHistory(mine, 0);
@@ -751,7 +751,7 @@ bot.callbackQuery("history", async (ctx) => {
   const state = loadState();
   const mine = myTxs(state, ctx.from.id);
   if (mine.length === 0) {
-    const kb = new InlineKeyboard().text("📤 Pay Someone", "pay").text("🏠 Home", "home");
+    const kb = new InlineKeyboard().text("🏠 Home", "home");
     const text = "No transactions yet.";
     try { await ctx.editMessageText(text, { reply_markup: kb }); }
     catch { await ctx.reply(text, { reply_markup: kb }); }
