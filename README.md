@@ -1,8 +1,4 @@
-
 <img width="1920" height="960" alt="Logo, dark" src="https://github.com/user-attachments/assets/bff03676-ece8-49ed-b79b-7b8ceae74677" />
-
-
-
 
 # IntentsPay
 
@@ -10,7 +6,7 @@
 
 Pay anyone via Telegram — without broadcasting who paid whom and how much. Settlement happens on NEAR's private shard (FAR), invisible to public indexers.
 
-Built for the **BNB Privacy Hackathon 2026**, track: **NEAR Intents — Confidential Intents** (nominasi: Confidential Payments).
+**Live bot: [@Intentspaybot](https://t.me/Intentspaybot)** · Built for the **BNB Privacy Hackathon 2026**, track: **NEAR Intents — Confidential Intents**
 
 ---
 
@@ -23,6 +19,35 @@ Every onchain payment is public. Salary, rent, freelancer payouts, remittances �
 - Paying rent / shared expenses
 - Cross-border remittances without exposing family finances
 - Group splits where the amount isn't everyone's business
+
+## Features
+
+### 🎛️ Menu grid — zero typing required
+A persistent button menu sits above the keyboard (like professional trade bots):
+
+```
+💼 My Wallet   💸 Pay
+⚡ Split Bill  🙏 Request
+🧾 Invoice     📜 History
+⚙️ Status      ❓ Help
+✖️ Close Menu
+```
+
+- Open with `/start` or `/menu`, close with ✖️ (or `/cancel`)
+- **Guided payments**: tap 💸 Pay → send `@user 10 USDC` → done. No slash commands needed
+- **Natural-language payments**: `@budi 10 USDC`, `0xabc… 10 USDC`, or `alice.near 5 USDC` typed as plain text just works — in DMs *and* groups
+- Balance & history stay private: in groups the bot refuses to show them and points you to a DM
+
+### 🧾 Private invoices
+`/invoice 20 USDC [note]` mints a deep-link. The amount travels inside the link — never on-chain. The recipient taps 💸 Pay and settles privately.
+
+### 🎉 Social payments (groups)
+- `/tip @user 10 USDC` — tip someone (or reply-tip without a username)
+- `/rain 20 USDC` — distribute to active group members
+- `/airdrop 50 USDC` — distribute to the whole group
+
+### 📊 Paginated history
+`/history` shows 5 transactions per page, newest first, with ⬅️ / ➡️ navigation (up to 50 recent txs).
 
 ## How it works
 
@@ -66,25 +91,37 @@ The user experience is identical to a normal Telegram transfer. The privacy come
 | `/tip @user 10 USDC` | Tip someone in a group (private) |
 | `/rain 20 USDC` | Rain crypto on active group members |
 | `/airdrop 50 USDC` | Distribute to all group members |
-| `/invoice 20 USDC [note]` | Create a private invoice link (amount travels in the link, not on-chain) |
+| `/invoice 20 USDC [note]` | Create a private invoice link |
 | `/status` | Bot health & stats |
-| `/history` | View recent transactions |
+| `/history` | Recent transactions (paginated) |
+| `/menu` | Show the button menu |
+| `/cancel` | Cancel an in-progress guided payment |
 | `/help` | Quick guide |
 
-All commands also work via **inline buttons** (💰 Check Balance, 📤 Pay Someone, 📊 History, ❓ Help, ⚡ Split Bill, 🎉 Tip, 🌧️ Rain, 🏠 Home).
+Prefer tapping? The menu grid covers the common flows, and `@user 10 USDC` typed anywhere is a valid payment.
 
 ## Getting started
 
 ### 1. Try it
 
-Message your bot on Telegram:
+Message [@Intentspaybot](https://t.me/Intentspaybot) on Telegram:
 - `/start` — get your account
-- `/pay @yourself 5 USDC` — test a payment
+- `@yourself 5 USDC` — test a payment (no command needed)
 - `/history` — see it logged
+
+### 2. Run your own
+
+```bash
+npm install
+cp .env.example .env   # set BOT_TOKEN (from @BotFather)
+npm start              # demo mode: no API key required
+```
+
+Demo mode simulates confidential settlement locally so the full experience is testable immediately; live mode calls the real 1-Click API.
 
 ## Tech stack
 
-- **Telegram Bot API** via [grammy](https://grammy.dev)
+- **Telegram Bot API** via [grammy](https://grammy.dev) — reply-keyboard menu, inline keyboards, guided flows
 - **NEAR Intents 1-Click API** (cross-chain confidential swaps)
 - **`@defuse-protocol/intents-sdk`** (intent signing + versioned nonces)
 - **Node.js 26** (ESM modules)
@@ -109,7 +146,10 @@ Shielded settlement (invisible to public)
 ## Production roadmap
 
 Done during the hackathon:
-- [x] Bot with 13 commands + inline buttons (demo mode)
+- [x] Bot with 15 commands + persistent menu grid + inline buttons (demo mode)
+- [x] Guided & natural-language payments (`@user 10 USDC` as plain text)
+- [x] Group hardening — per-user flow state; balances & history never leak in groups
+- [x] Paginated transaction history (⬅️/➡️, 5 per page)
 - [x] Private invoice deep-links — amount never touches the chain
 - [x] Incoming-payment notifications across every flow
 - [x] Interactive browser demo on the landing page
