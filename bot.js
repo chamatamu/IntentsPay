@@ -182,6 +182,21 @@ function rateLimited(ctx) {
 // ---------- Main menu button handlers (reply keyboard) ----------
 bot.command("menu", (ctx) => ctx.reply("Menu:", { reply_markup: mainMenu() }));
 
+// grammY's bot.command() only matches messages carrying a `bot_command`
+// entity, so every synthetic dispatch must include one.
+const dispatch = (ctx, text) =>
+  bot.handleUpdate({
+    update_id: 0,
+    message: {
+      ...ctx.message,
+      text,
+      entities: [{ offset: 0, length: text.split(" ")[0].length, type: "bot_command" }],
+    },
+  });
+
+// "@user 10 USDC" / "0xabc… 10 USDC" / "name.near 5 USDC" typed as plain text
+const PAY_LIKE = /^(@\w+|0x[a-fA-F0-9]{6,}|\S+\.near)\s+\d+(?:[.,]\d+)?(?:\s+\w+)?$/;
+
 bot.on("message:text", async (ctx, next) => {
   const t = ctx.message.text.trim();
 
@@ -193,17 +208,15 @@ bot.on("message:text", async (ctx, next) => {
       await ctx.reply("Menu closed.", { reply_markup: { remove_keyboard: true } });
       return;
     }
-    const [targetRaw, amountRaw, assetRaw] = t.split(/\s+/);
-    const amount = parseFloat(amountRaw || "");
-    if (targetRaw && Number.isFinite(amount) && amount > 0) {
+    if (PAY_LIKE.test(t)) {
       flows.delete(ctx.chat.id);
-      return bot.handleUpdate({
-        update_id: 0,
-        message: { ...ctx.message, text: `/pay ${t}` },
-      });
+      return dispatch(ctx, `/pay ${t}`);
     }
     return ctx.reply("Format: @user amount [asset] — contoh: @budi 10 USDC");
   }
+
+  // Bare payment text works anywhere — no flow needed
+  if (PAY_LIKE.test(t)) return dispatch(ctx, `/pay ${t}`);
 
   switch (t) {
     case MENU.wallet: {
@@ -233,17 +246,19 @@ bot.on("message:text", async (ctx, next) => {
     case MENU.invoice:
       return ctx.reply("🧾 Invoice\n\nFormat: /invoice 20 USDC [note]", { reply_markup: mainMenu() });
     case MENU.history: {
-      await bot.handleUpdate({
-        update_id: 0,
-        message: { ...ctx.message, text: "/history" },
-      });
+      await dispatch(ctx, "/history");
       return;
     }
     case MENU.status:
-      await bot.handleUpdate({ update_id: 0, message: { ...ctx.message, text: "/status" } });
+      await dispatch(ctx, "/status");
       return;
     case MENU.help:
-      await bot.handleUpdate({ update_id: 0, message: { ...ctx.message, text: "/help" } });
+      await dispatch(ctx, "/help");
+      return;
+    case "home":
+    case "start":
+    case "menu":
+      await dispatch(ctx, "/menu");
       return;
     case MENU.close:
       return ctx.reply("Menu closed.", { reply_markup: { remove_keyboard: true } });
