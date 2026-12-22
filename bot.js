@@ -164,8 +164,11 @@ const mainMenu = () =>
     .text(MENU.status).text(MENU.help).row()
     .text(MENU.close).resized().persistent();
 
-// Guided input flows (per chat, memory-only): button tap -> next message is parsed
-const flows = new Map(); // chatId -> { type: 'pay' }
+// Guided input flows (keyed per chat+user so group members never capture each other)
+const flows = new Map(); // `${chatId}:${userId}` -> { type: 'pay' }
+const flowKey = (ctx) => `${ctx.chat.id}:${ctx.from.id}`;
+const isPrivate = (ctx) => ctx.chat?.type === "private";
+const menuKb = (ctx) => (isPrivate(ctx) ? { reply_markup: mainMenu() } : {});
 const homeKb = () => new InlineKeyboard().text("🏠 Home", "home");
 
 // Light per-user rate limit on money-moving commands (1 per 3s, in-memory)
@@ -199,17 +202,18 @@ const PAY_LIKE = /^(@\w+|0x[a-fA-F0-9]{6,}|\S+\.near)\s+\d+(?:[.,]\d+)?(?:\s+\w+
 
 bot.on("message:text", async (ctx, next) => {
   const t = ctx.message.text.trim();
+  const fk = flowKey(ctx);
 
   // Guided flow takes priority over menu labels
-  const f = flows.get(ctx.chat.id);
+  const f = flows.get(fk);
   if (f) {
     if (t === MENU.close || t === "/cancel") {
-      flows.delete(ctx.chat.id);
+      flows.delete(fk);
       await ctx.reply("Menu closed.", { reply_markup: { remove_keyboard: true } });
       return;
     }
     if (PAY_LIKE.test(t)) {
-      flows.delete(ctx.chat.id);
+      flows.delete(fk);
       return dispatch(ctx, `/pay ${t}`);
     }
     return ctx.reply("Format: @user amount [asset] — contoh: @budi 10 USDC");
@@ -220,7 +224,10 @@ bot.on("message:text", async (ctx, next) => {
 
   switch (t) {
     case MENU.wallet: {
-      ensureUser(ctx.from.id, ctx.from.username);
+      // Never leak balances in groups
+      if (!isPrivate(ctx)) {
+        return ctx.reply("🔒 Balance is private — DM me, then send /balance.", { reply_markup: homeKb() });
+      }
       const user = ensureUser(ctx.from.id, ctx.from.username);
       const state = loadState();
       const ntx = state.txs.filter((x) => x.from === user.account || x.to === user.account).length;
@@ -233,7 +240,7 @@ bot.on("message:text", async (ctx, next) => {
       );
     }
     case MENU.pay: {
-      flows.set(ctx.chat.id, { type: "pay" });
+      flows.set(fk, { type: "pay" });
       return ctx.reply(
         "💸 Kirim pembayaran\n\nFormat: @user jumlah [asset]\nContoh: @budi 10 USDC\n\n(atau alamat chain: 0xabc… 10 USDC)",
         { reply_markup: { force_reply: true, input_field_placeholder: "@budi 10 USDC" } }
@@ -246,6 +253,9 @@ bot.on("message:text", async (ctx, next) => {
     case MENU.invoice:
       return ctx.reply("🧾 Invoice\n\nFormat: /invoice 20 USDC [note]", { reply_markup: mainMenu() });
     case MENU.history: {
+      if (!isPrivate(ctx)) {
+        return ctx.reply("🔒 Transaction history is private — DM me, then send /history.", { reply_markup: homeKb() });
+      }
       await dispatch(ctx, "/history");
       return;
     }
