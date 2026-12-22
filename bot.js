@@ -682,18 +682,43 @@ bot.callbackQuery(/^invdecline:(.+)$/, async (ctx) => {
   catch { await ctx.reply(text); }
 });
 
+// ---------- History pagination (5 per page, ⬅️/➡️) ----------
+const HIST_PAGE = 5;
+const histState = new Map(); // userId -> { txs: [], page: 0 }
+
+function myTxs(state, telegramId) {
+  return state.txs
+    .filter((t) => String(t.fromTelegramId) === String(telegramId))
+    .slice(-50)
+    .reverse(); // newest first
+}
+
+function renderHistory(txs, page) {
+  const pages = Math.max(1, Math.ceil(txs.length / HIST_PAGE));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  const slice = txs.slice(p * HIST_PAGE, (p + 1) * HIST_PAGE);
+  const text =
+    `📊 History (${txs.length} txs) — page ${p + 1}/${pages}\n\n` +
+    slice.map((t) => `• ${t.amount} ${t.asset} → ${t.to}\n  intent ${t.intentHash.slice(0, 12)}…`).join("\n");
+  const kb = new InlineKeyboard();
+  if (pages > 1) {
+    kb.text("⬅️", `histpg:${p - 1}`).text(`${p + 1}/${pages}`, "histnone").text("➡️", `histpg:${p + 1}`).row();
+  }
+  kb.text("📤 Pay Someone", "pay").text("🏠 Home", "home");
+  return { text, kb, page: p, pages };
+}
+
 bot.command("history", (ctx) => {
   const state = loadState();
-  const mine = state.txs.filter((t) => String(t.fromTelegramId) === String(ctx.from.id)).slice(-10);
-  const kb = new InlineKeyboard()
-    .text("📤 Pay Someone", "pay")
-    .text("🏠 Home", "home");
-  if (mine.length === 0) return ctx.reply("No transactions yet.", { reply_markup: kb });
-  return ctx.reply(
-    `📊 Last ${mine.length} transactions:\n\n` +
-    mine.map((t) => `• ${t.amount} ${t.asset} → ${t.to}\n  intent ${t.intentHash.slice(0, 12)}…`).join("\n"),
-    { reply_markup: kb }
-  );
+  const mine = myTxs(state, ctx.from.id);
+  if (mine.length === 0) {
+    return ctx.reply("No transactions yet.", {
+      reply_markup: new InlineKeyboard().text("📤 Pay Someone", "pay").text("🏠 Home", "home"),
+    });
+  }
+  const view = renderHistory(mine, 0);
+  histState.set(ctx.from.id, { txs: mine, page: view.page });
+  return ctx.reply(view.text, { reply_markup: view.kb });
 });
 
 
@@ -724,14 +749,33 @@ bot.callbackQuery("pay", async (ctx) => {
 bot.callbackQuery("history", async (ctx) => {
   await ctx.answerCallbackQuery();
   const state = loadState();
-  const mine = state.txs.filter((t) => String(t.fromTelegramId) === String(ctx.from.id)).slice(-10);
-  const kb = new InlineKeyboard()
-    .text("📤 Pay Someone", "pay")
-    .text("🏠 Home", "home");
-  const text = (mine.length === 0 ? "No transactions yet." : `📊 Last ${mine.length} transactions:\n\n` + mine.map((t) => `• ${t.amount} ${t.asset} → ${t.to}\n  intent ${t.intentHash.slice(0, 12)}…`).join("\n"));
-  try { await ctx.editMessageText(text, { reply_markup: kb }); }
-  catch { await ctx.reply(text, { reply_markup: kb }); }
+  const mine = myTxs(state, ctx.from.id);
+  if (mine.length === 0) {
+    const kb = new InlineKeyboard().text("📤 Pay Someone", "pay").text("🏠 Home", "home");
+    const text = "No transactions yet.";
+    try { await ctx.editMessageText(text, { reply_markup: kb }); }
+    catch { await ctx.reply(text, { reply_markup: kb }); }
+    return;
+  }
+  const st = histState.get(ctx.from.id);
+  const page = st ? st.page : 0;
+  const view = renderHistory(mine, page);
+  histState.set(ctx.from.id, { txs: mine, page: view.page });
+  try { await ctx.editMessageText(view.text, { reply_markup: view.kb }); }
+  catch { await ctx.reply(view.text, { reply_markup: view.kb }); }
 });
+
+bot.callbackQuery(/^histpg:(-?\d+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const st = histState.get(ctx.from.id);
+  if (!st) return;
+  const view = renderHistory(st.txs, Number(ctx.match[1]));
+  histState.set(ctx.from.id, { txs: st.txs, page: view.page });
+  try { await ctx.editMessageText(view.text, { reply_markup: view.kb }); }
+  catch { await ctx.reply(view.text, { reply_markup: view.kb }); }
+});
+
+bot.callbackQuery("histnone", (ctx) => ctx.answerCallbackQuery());
 
 bot.callbackQuery("split", async (ctx) => {
   await ctx.answerCallbackQuery();
