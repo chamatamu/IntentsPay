@@ -23,6 +23,11 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { money, demoAccountFor, computeShares, findUserByUsername, intentShort } from "./lib.js";
+import { requestQuote, pollStatus, supportedAsset } from "./live.js";
+
+const NEAR_ACCOUNT_ID = process.env.NEAR_ACCOUNT_ID || "";
+// Deterministic stub account for a username (used by auto-registration claims)
+const accountForUsername = (uname) => demoAccountFor("username:" + uname);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -323,6 +328,18 @@ bot.command("start", async (ctx) => {
     `Tap a button below to get started:`,
     { reply_markup: kb }
   );
+  // #3 auto-registration claim: funds queued for this username move to the real account
+  const stClaim = loadState();
+  const stub = Object.entries(stClaim.users).find(
+    ([id, u]) => id.startsWith("pending:") && u.pendingClaim === (ctx.from.username || "").toLowerCase()
+  );
+  if (stub && stub[1].balance > 0) {
+    const claimed = stub[1].balance;
+    user.balance = Number((user.balance + claimed).toFixed(2));
+    delete stClaim.users[stub[0]];
+    saveState(stClaim);
+    await ctx.reply(`📥 Welcome! You had ${money(claimed)} USDC waiting for you — added to your balance.`);
+  }
   return ctx.reply("📌 Menu bawah — tap tombol:", { reply_markup: mainMenu() });
 });
 
@@ -399,18 +416,85 @@ bot.command("pay", async (ctx) => {
   const asset = (assetRaw || "USDC").toUpperCase();
   if (!Number.isFinite(amount) || amount <= 0) return ctx.reply("Amount must be a positive number.");
 
+  // ---------- LIVE MODE: real 1Click quote + real deposit address + tracking ----------
+  if (BOT_MODE === "live" && NEAR_ACCOUNT_ID) {
+    const tok = supportedAsset(asset);
+    if (!tok) return ctx.reply(`❌ Asset ${asset} not supported live yet. Try NEAR, USDC, or USDT.`);
+
+    let destChain = "near";
+    let destAddress;
+    if (targetRaw.startsWith("@")) {
+      const state = loadState();
+      const u = findUserByUsername(state, targetRaw.slice(1));
+      destAddress = u ? u.account : accountForUsername(targetRaw.slice(1)); // #3 auto-registration
+      destChain = "near";
+    } else if (/^0x[a-fA-F0-9]{40}$/.test(targetRaw)) {
+      destAddress = targetRaw.toLowerCase();
+      destChain = "eth";
+    } else {
+      destAddress = targetRaw; // .near account or other chain address — let the API validate
+      destChain = targetRaw.endsWith(".near") ? "near" : "eth";
+    }
+
+    try {
+      await ctx.reply("📡 Requesting live quote from NEAR Intents 1Click…");
+      const q = await requestQuote({ amount, asset, destinationChain: destChain, destinationAddress: destAddress });
+
+      // record pending live tx for /status tracking
+      const state = loadState();
+      const from = ensureUser(ctx.from.id, ctx.from.username);
+      state.txs.push({
+        id: Date.now(),
+        from: from.account,
+        fromTelegramId: String(ctx.from.id),
+        to: destAddress,
+        amount, asset,
+        intentHash: "0x" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(""),
+        destinationTx: "",
+        depositAddress: q.depositAddress,
+        live: true,
+        confidential: q.confidential,
+        settled: q.confidential ? "FAR (private shard)" : "NEAR Intents (standard)",
+        createdAt: new Date().toISOString(),
+      });
+      saveState(state);
+
+      const kb = new InlineKeyboard()
+        .text("🔍 Check settlement status", `chk:${q.depositAddress}`)
+        .row()
+        .text("🏠 Home", "home");
+      return ctx.reply(
+        `⚡ Live quote received (1Click API)\n\n` +
+        `Pay: ${amount} ${asset} → ${targetRaw}\n` +
+        `You'll get: ~${q.amountOutFormatted} ${asset} (after fees)\n` +
+        `ETA: ${q.timeEstimate}s settlement\n` +
+        `Confidential: ${q.confidential ? "YES — FAR private shard" : "not yet (standard NEAR Intents — needs partner API key)"}\n\n` +
+        `📍 Send ${amount} ${asset} to this deposit address on NEAR mainnet:\n` +
+        `\`${q.depositAddress}\`\n\n` +
+        `The bot tracks settlement automatically — tap Check status below.`,
+        { parse_mode: "Markdown", reply_markup: kb }
+      );
+    } catch (err) {
+      return ctx.reply(`❌ Live quote failed: ${err.message}`);
+    }
+  }
+  // ---------- DEMO MODE (internal ledger) ----------
+
   // Resolve target: @username -> look up; otherwise treat as literal address
   let toAccount = targetRaw;
   if (targetRaw.startsWith("@")) {
     const state = loadState();
     const targetUser = Object.values(state.users).find((u) => u.username === targetRaw.slice(1));
     if (!targetUser) {
-      return ctx.reply(
-        `${targetRaw} hasn't joined IntentsPay yet.\n` +
-        `Tell them to tap /start first, then retry. (In production, this resolves to their NEAR Intents account automatically.)`
-      );
+      // Auto-registration (#3): queue funds on a stub account keyed to the
+      // username; the recipient claims them automatically on /start.
+      const stub = ensureUser("pending:" + targetRaw.slice(1).toLowerCase(), targetRaw.slice(1));
+      stub.pendingClaim = targetRaw.slice(1).toLowerCase();
+      saveState(state);
+      toAccount = stub.account;
+    } else {
+      toAccount = targetUser.account;
     }
-    toAccount = targetUser.account;
   }
 
   try {
@@ -1056,6 +1140,30 @@ bot.callbackQuery("rain", async (ctx) => {
 bot.command("cancel", (ctx) => {
   flows.delete(ctx.chat.id);
   return ctx.reply("Flow dibatalkan.", { reply_markup: { remove_keyboard: true } });
+});
+
+// Live settlement tracking: check a deposit address against the 1Click API
+bot.callbackQuery(/^chk:([a-f0-9]{64})$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const da = ctx.match[1];
+  try {
+    const s = await pollStatus(da);
+    const d = s.details || {};
+    const kb = new InlineKeyboard()
+      .text("🔄 Refresh", `chk:${da}`)
+      .row()
+      .text("🏠 Home", "home");
+    const text =
+      `🔍 Settlement status\n\n` +
+      `State: ${s.status}\n` +
+      (d.amountOutFormatted ? `Settled: ${d.amountOutFormatted}\n` : "") +
+      (d.intentHashes?.length ? `Intents: ${d.intentHashes.length}\n` : "") +
+      `\n${s.settled ? "✅ Payment settled." : s.failed ? "⚠️ " + s.status : "⏳ Still waiting for the deposit — send the funds to your deposit address, then refresh."}`;
+    try { await ctx.editMessageText(text, { reply_markup: kb }); }
+    catch { await ctx.reply(text, { reply_markup: kb }); }
+  } catch (err) {
+    await ctx.reply(`❌ Status check failed: ${err.message}`);
+  }
 });
 
 bot.catch((err) => {
