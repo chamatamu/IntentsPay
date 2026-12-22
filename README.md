@@ -109,16 +109,6 @@ Message [@Intentspaybot](https://t.me/Intentspaybot) on Telegram:
 - `@yourself 5 USDC` — test a payment (no command needed)
 - `/history` — see it logged
 
-### 2. Run your own
-
-```bash
-npm install
-cp .env.example .env   # set BOT_TOKEN (from @BotFather)
-npm start              # demo mode: no API key required
-```
-
-Demo mode simulates confidential settlement locally so the full experience is testable immediately; live mode calls the real 1-Click API.
-
 ## Tech stack
 
 - **Telegram Bot API** via [grammy](https://grammy.dev) — reply-keyboard menu, inline keyboards, guided flows
