@@ -17,7 +17,7 @@
 //   /history      — last 10 confidential transactions (local record only)
 //   /help         — quick guide
 
-import { Bot, GrammyError, HttpError, InlineKeyboard } from "grammy";
+import { Bot, GrammyError, HttpError, InlineKeyboard, Keyboard } from "grammy";
 import { config } from "dotenv";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -144,6 +144,30 @@ bot.use(async (ctx, next) => {
 });
 const STARTED_AT = Date.now();
 
+// ---------- Main menu (persistent reply-keyboard grid, like pro trade bots) ----------
+const MENU = {
+  wallet: "💼 My Wallet",
+  pay: "💸 Pay",
+  split: "⚡ Split Bill",
+  request: "🙏 Request",
+  invoice: "🧾 Invoice",
+  history: "📜 History",
+  status: "⚙️ Status",
+  help: "❓ Help",
+  close: "✖️ Close Menu",
+};
+const mainMenu = () =>
+  new Keyboard()
+    .text(MENU.wallet).text(MENU.pay).row()
+    .text(MENU.split).text(MENU.request).row()
+    .text(MENU.invoice).text(MENU.history).row()
+    .text(MENU.status).text(MENU.help).row()
+    .text(MENU.close).resized().persistent();
+
+// Guided input flows (per chat, memory-only): button tap -> next message is parsed
+const flows = new Map(); // chatId -> { type: 'pay' }
+const homeKb = () => new InlineKeyboard().text("🏠 Home", "home");
+
 // Light per-user rate limit on money-moving commands (1 per 3s, in-memory)
 const lastMoneyCmd = new Map();
 function rateLimited(ctx) {
@@ -154,6 +178,78 @@ function rateLimited(ctx) {
   return false;
 }
 
+
+// ---------- Main menu button handlers (reply keyboard) ----------
+bot.command("menu", (ctx) => ctx.reply("Menu:", { reply_markup: mainMenu() }));
+
+bot.on("message:text", async (ctx, next) => {
+  const t = ctx.message.text.trim();
+
+  // Guided flow takes priority over menu labels
+  const f = flows.get(ctx.chat.id);
+  if (f) {
+    if (t === MENU.close || t === "/cancel") {
+      flows.delete(ctx.chat.id);
+      await ctx.reply("Menu closed.", { reply_markup: { remove_keyboard: true } });
+      return;
+    }
+    const [targetRaw, amountRaw, assetRaw] = t.split(/\s+/);
+    const amount = parseFloat(amountRaw || "");
+    if (targetRaw && Number.isFinite(amount) && amount > 0) {
+      flows.delete(ctx.chat.id);
+      return bot.handleUpdate({
+        update_id: 0,
+        message: { ...ctx.message, text: `/pay ${t}` },
+      });
+    }
+    return ctx.reply("Format: @user amount [asset] — contoh: @budi 10 USDC");
+  }
+
+  switch (t) {
+    case MENU.wallet: {
+      ensureUser(ctx.from.id, ctx.from.username);
+      const user = ensureUser(ctx.from.id, ctx.from.username);
+      const state = loadState();
+      const ntx = state.txs.filter((x) => x.from === user.account || x.to === user.account).length;
+      return ctx.reply(
+        `💼 My Wallet\n\n` +
+        `Account: ${user.account}\n` +
+        `Balance: ${money(user.balance)} USDC (demo)\n` +
+        `Confidential txs: ${ntx}`,
+        { reply_markup: mainMenu() }
+      );
+    }
+    case MENU.pay: {
+      flows.set(ctx.chat.id, { type: "pay" });
+      return ctx.reply(
+        "💸 Kirim pembayaran\n\nFormat: @user jumlah [asset]\nContoh: @budi 10 USDC\n\n(atau alamat chain: 0xabc… 10 USDC)",
+        { reply_markup: { force_reply: true, input_field_placeholder: "@budi 10 USDC" } }
+      );
+    }
+    case MENU.split:
+      return ctx.reply("⚡ Split bill\n\nFormat: /split 50 USDC @a @b @c", { reply_markup: mainMenu() });
+    case MENU.request:
+      return ctx.reply("🙏 Request payment\n\nFormat: /request @user 20 USDC", { reply_markup: mainMenu() });
+    case MENU.invoice:
+      return ctx.reply("🧾 Invoice\n\nFormat: /invoice 20 USDC [note]", { reply_markup: mainMenu() });
+    case MENU.history: {
+      await bot.handleUpdate({
+        update_id: 0,
+        message: { ...ctx.message, text: "/history" },
+      });
+      return;
+    }
+    case MENU.status:
+      await bot.handleUpdate({ update_id: 0, message: { ...ctx.message, text: "/status" } });
+      return;
+    case MENU.help:
+      await bot.handleUpdate({ update_id: 0, message: { ...ctx.message, text: "/help" } });
+      return;
+    case MENU.close:
+      return ctx.reply("Menu closed.", { reply_markup: { remove_keyboard: true } });
+  }
+  return next();
+});
 
 bot.command("start", async (ctx) => {
   // Parse payload from raw text (ctx.payload is unreliable across grammy versions)
@@ -202,6 +298,7 @@ bot.command("start", async (ctx) => {
     `Tap a button below to get started:`,
     { reply_markup: kb }
   );
+  return ctx.reply("📌 Menu bawah — tap tombol:", { reply_markup: mainMenu() });
 });
 
 bot.command("help", (ctx) => {
@@ -885,6 +982,11 @@ bot.callbackQuery("rain", async (ctx) => {
   const text = `🌧️ Rain on Group\n\nUse the command:\n  /rain 10 USDC\n  /rain 10 USDC @user1 @user2\n\nDistributes crypto to active users.`;
   try { await ctx.editMessageText(text, { reply_markup: kb }); }
   catch { await ctx.reply(text, { reply_markup: kb }); }
+});
+
+bot.command("cancel", (ctx) => {
+  flows.delete(ctx.chat.id);
+  return ctx.reply("Flow dibatalkan.", { reply_markup: { remove_keyboard: true } });
 });
 
 bot.catch((err) => {
