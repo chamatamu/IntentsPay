@@ -228,6 +228,36 @@ footer a { color: #667eea; text-decoration: none; }
 .kb-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .kb-btn { background: #22384d; color: #6ab2f2; border-radius: 8px; padding: 5px 10px; font-size: 12px; }
 @media (max-width: 860px) { .demo-wrap { flex-direction: column; align-items: center; } }
+
+/* ---------- Mobile compact mode ----------
+   Halaman 7 section × 100px padding = terlalu panjang di HP.
+   Target: konten inti (hero + demo) terlihat dalam 1-2 layar. */
+@media (max-width: 640px) {
+  .hero, .features, .how, .commands, .privacy, .cta, .demo { padding: 36px 16px; }
+  .hero h1, .features h2, .how h2, .commands h2, .privacy h2, .cta h2, .demo h2 { font-size: 1.6rem; margin-bottom: 16px; }
+  .features h2, .how h2, .commands h2 { margin-bottom: 24px; }
+  .features-grid, .commands-grid { gap: 12px; }
+  .feature-card { padding: 16px; border-radius: 12px; }
+  .feature-icon { font-size: 1.6rem; margin-bottom: 8px; }
+  .feature-card h3 { font-size: 1.05rem; margin-bottom: 6px; }
+  .feature-card p { font-size: 0.9rem; }
+  .steps { gap: 16px; }
+  .step-number { width: 40px; height: 40px; font-size: 1.1rem; }
+  .command-card { padding: 14px; }
+  .command-card code { font-size: 0.85rem; padding: 6px 10px; margin-bottom: 6px; }
+  .privacy-item { padding: 16px; }
+  .chat { height: 320px; }
+  .hero-buttons { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .hero-buttons .btn { width: 100%; max-width: 320px; text-align: center; }
+  footer { padding: 24px 16px; }
+}
+
+/* Desktop view toggle (dipanggil dari tombol di footer) */
+html.desktop-view { }
+html.desktop-view body { min-width: 1024px; }
+html.desktop-view .desktop-toggle-off { display: inline; }
+html.desktop-view .desktop-toggle-on { display: none; }
+.desktop-toggle-off { display: none; }
 </style>
 </head>
 <body>
@@ -432,8 +462,32 @@ footer a { color: #667eea; text-decoration: none; }
       <a href="https://t.me/Intentspaybot">Telegram</a> · 
       <a href="https://docs.near-intents.org">NEAR Intents Docs</a>
     </p>
+    <p style="margin-top: 16px; font-size: 0.85rem;">
+      <span class="desktop-toggle-on"><a href="#" onclick="setDesktopView(true);return false;">🖥️ Desktop view</a></span>
+      <span class="desktop-toggle-off"><a href="#" onclick="setDesktopView(false);return false;">📱 Mobile view</a></span>
+    </p>
   </div>
 </footer>
+
+<script>
+// Desktop view: paksa viewport desktop (1024px) di HP — halaman dirender
+// seperti di monitor lalu di-zoom-out, tanpa scroll panjang ala mobile.
+(function () {
+  try {
+    if (localStorage.getItem('ip_desktop') === '1') document.documentElement.classList.add('desktop-view');
+  } catch (e) {}
+})();
+function setDesktopView(on) {
+  document.documentElement.classList.toggle('desktop-view', on);
+  try { localStorage.setItem('ip_desktop', on ? '1' : '0'); } catch (e) {}
+  var m = document.querySelector('meta[name="viewport"]');
+  if (m) m.setAttribute('content', on ? 'width=1024, initial-scale=0.32' : 'width=device-width, initial-scale=1.0');
+}
+if (document.documentElement.classList.contains('desktop-view')) {
+  var m0 = document.querySelector('meta[name="viewport"]');
+  if (m0) m0.setAttribute('content', 'width=1024, initial-scale=0.32');
+}
+</script>
 
 
 <script>
