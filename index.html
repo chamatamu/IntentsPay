@@ -481,11 +481,11 @@ function setDesktopView(on) {
   document.documentElement.classList.toggle('desktop-view', on);
   try { localStorage.setItem('ip_desktop', on ? '1' : '0'); } catch (e) {}
   var m = document.querySelector('meta[name="viewport"]');
-  if (m) m.setAttribute('content', on ? 'width=1024, initial-scale=0.32' : 'width=device-width, initial-scale=1.0');
+  if (m) m.setAttribute('content', on ? 'width=1024' : 'width=device-width, initial-scale=1.0');
 }
 if (document.documentElement.classList.contains('desktop-view')) {
   var m0 = document.querySelector('meta[name="viewport"]');
-  if (m0) m0.setAttribute('content', 'width=1024, initial-scale=0.32');
+  if (m0) m0.setAttribute('content', 'width=1024');
 }
 </script>
 
