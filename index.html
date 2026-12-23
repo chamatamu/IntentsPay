@@ -233,10 +233,8 @@ footer a { color: #667eea; text-decoration: none; }
    Halaman 7 section × 100px padding = terlalu panjang di HP.
    Target: konten inti (hero + demo) terlihat dalam 1-2 layar. */
 @media (max-width: 640px) {
-  .hero { min-height: 0; padding: 48px 16px 36px; } /* konten nempel, tanpa ruang kosong paksa */
-  .hero p { margin-bottom: 20px; }
+  .hero { min-height: auto; padding: 32px 16px 28px; } /* tanpa void vertikal di HP */
   .hero, .features, .how, .commands, .privacy, .cta, .demo { padding: 32px 16px; }
-  .hero { min-height: auto; }
   .hero h1, .features h2, .how h2, .commands h2, .privacy h2, .cta h2, .demo h2 { font-size: 1.6rem; margin-bottom: 12px; }
   .hero p { font-size: 1rem; margin-bottom: 20px; }
   .features h2, .how h2, .commands h2 { margin-bottom: 24px; }
