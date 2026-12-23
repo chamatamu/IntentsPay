@@ -110,7 +110,7 @@ async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, a
     intentHash,
     destinationTx,
     confidentiality: "basic",
-    settled: "FAR (private shard)",
+    settled: "FAR (private shard) — SIMULATED (demo mode)",
     createdAt: new Date().toISOString(),
   };
   state.txs.push(tx);
@@ -128,7 +128,7 @@ async function executeConfidentialPayment({ fromTelegramId, toAccount, amount, a
           `From: ${from.username ? "@" + from.username : "someone"}\n` +
           `Type: ${label}\n` +
           `New balance: ${money(toUser.balance)} ${asset}\n\n` +
-          `🔒 Settled on NEAR private shard (FAR).`
+        `🔒 DEMO — simulated settlement (live: NEAR FAR shard).`
       );
     } catch (e) {
       console.log("[notify] could not message", recipientKey, "-", e.message);
@@ -368,7 +368,7 @@ bot.command("help", (ctx) => {
     `  /tip 5 USDC (reply)      Tip the person you replied to\n` +
     `  /rain 20 USDC [@a @b]    Rain on active group members\n` +
     `  /airdrop 50 USDC         Distribute to all group members\n\n` +
-    `🔒 Privacy: settlement on NEAR private shard (FAR). Public indexers cannot see sender, recipient, or amount.`,
+    `🔒 Privacy: settlement on NEAR private shard (FAR). Public indexers cannot see sender, recipient, or amount.\n\nℹ️ Current mode: ${BOT_MODE.toUpperCase()}${BOT_MODE === "demo" ? " (settlement simulated)" : ""}.`,
     { reply_markup: kb }
   );
 });
@@ -511,7 +511,8 @@ bot.command("pay", async (ctx) => {
       `Amount: ${amount} ${asset}\n` +
       `Settlement: ${tx.settled}\n` +
       `Intent: ${tx.intentHash.slice(0, 14)}…\n\n` +
-      `The sender, recipient, and amount are not visible to public indexers.`
+      `🔒 Demo mode: settlement simulated locally. In live mode it settles via NEAR Intents (confidential with a partner key).`
+      `ℹ️ Mode: ${BOT_MODE.toUpperCase()}${BOT_MODE === "demo" ? " — settlement simulated locally; enable live mode for real NEAR Intents settlement." : " — settled via NEAR Intents."}`
     );
   } catch (err) {
     return ctx.reply(`❌ ${err.message}`);
@@ -740,7 +741,7 @@ bot.callbackQuery(/^invpay:(.+)$/, async (ctx) => {
     inv.status = "paid";
     inv.paidAt = new Date().toISOString();
     saveState(state);
-    const text = `✅ Paid ${inv.amount} ${inv.asset} to @${inv.fromUsername}\n\nIntent: ${tx.intentHash.slice(0, 14)}…\n🔒 Private settlement on NEAR FAR shard.`;
+      `✅ Paid ${inv.amount} ${inv.asset} to @${inv.fromUsername}\n\nIntent: ${tx.intentHash.slice(0, 14)}…\n🔒 Settlement: ${BOT_MODE === "live" ? "NEAR FAR private shard." : "DEMO simulation (live: NEAR FAR shard)."}`;
     const kb = new InlineKeyboard().text("🏠 Home", "home");
     try { await ctx.editMessageText(text, { reply_markup: kb }); }
     catch { await ctx.reply(text, { reply_markup: kb }); }
@@ -890,7 +891,7 @@ bot.callbackQuery("help", async (ctx) => {
   await ctx.answerCallbackQuery();
   const kb = new InlineKeyboard()
     .text("🏠 Home", "home");
-  const text = `IntentsPay — confidential payments on NEAR Intents\n\nDM:\n  /pay @user 10 USDC     Pay a friend\n  /balance               Check balance\n  /split 50 USDC @a @b   Split a bill\n  /request @user 20 USDC Request payment\n  /invoice 20 USDC       Private invoice link\n  /history               Recent transactions\n  /status                Bot health & stats\n\nGroup (add bot to a group):\n  /tip @user 10 USDC     Tip someone (private)\n  /tip 5 USDC (reply)    Tip who you replied to\n  /rain 20 USDC [@a @b]  Rain on active members\n  /airdrop 50 USDC       Distribute to all members\n\n🔒 Settlement on NEAR private shard (FAR).`;
+  const text = `IntentsPay — confidential payments on NEAR Intents\n\nDM:\n  /pay @user 10 USDC     Pay a friend\n  /balance               Check balance\n  /split 50 USDC @a @b   Split a bill\n  /request @user 20 USDC Request payment\n  /invoice 20 USDC       Private invoice link\n  /history               Recent transactions\n  /status                Bot health & stats\n\nGroup (add bot to a group):\n  /tip @user 10 USDC     Tip someone (private)\n  /tip 5 USDC (reply)    Tip who you replied to\n  /rain 20 USDC [@a @b]  Rain on active members\n  /airdrop 50 USDC       Distribute to all members\n\n🔒 Settlement on NEAR private shard (FAR) in live mode; demo mode simulates it.`;
   try { await ctx.editMessageText(text, { reply_markup: kb }); }
   catch { await ctx.reply(text, { reply_markup: kb }); }
 });
