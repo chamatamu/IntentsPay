@@ -53,6 +53,8 @@ A persistent button menu sits above the keyboard (like professional trade bots):
 
 ## How it works
 
+**Architecture (live mode):**
+
 ```
 User: /pay @friend 10 USDC
         ↓
@@ -67,16 +69,20 @@ User: /pay @friend 10 USDC
    "Sent ✓" (both parties see confirmation; public sees nothing)
 ```
 
-The user experience is identical to a normal Telegram transfer. The privacy comes from the underlying settlement layer.
+**What runs today (demo mode):** the bot serves the identical UX on an internal ledger with simulated settlement — no funds move, nothing touches a chain. The full 1Click integration (`live.js`: real quotes, unique deposit addresses, settlement tracking via `GET /v0/status`) is implemented and switched on by setting `BOT_MODE=live`; confidential ("basic") quotes additionally require a partner key, so the public bot runs in demo mode until then.
+
+The user experience is identical to a normal Telegram transfer in both modes. The privacy comes from the underlying settlement layer.
 
 ## Privacy model
 
 | What's hidden | How |
 |---|---|
-| Sender identity | Settlement on FAR, not on public NEAR |
+| Sender identity | Confidential mode settles on FAR, not on public NEAR |
 | Recipient identity | Same |
 | Amount | Same |
 | Timing | Approximate (public deposit + withdrawal can be correlated — see disclaimer) |
+
+**Where each mode stands:** in **demo mode** (what runs today) nothing is stored or settled publicly at all — the ledger lives on the bot's own server and no funds move. **Live standard mode** (no partner key needed) settles publicly on NEAR Intents — real funds, real chain, but the privacy above does not apply. **Confidential mode** (partner key required) is what delivers this table on real settlement.
 
 **Limitations (we're honest about this):** deposit and withdrawal to/from the private shard are still public transactions. An observer can sometimes correlate them. This is a documented limitation of the 1Click API's "basic" confidentiality mode (see [NEAR Intents docs](https://docs.near-intents.org/integration/distribution-channels/1click-api/quickstart/confidential-swaps)).
 
@@ -150,7 +156,8 @@ Done during the hackathon:
 - [x] Landing page + docs
 
 Next up (not yet built — honest about it):
-- [ ] Live 1-Click API integration (`confidentiality: "basic"`) — needs an API key from partners.near-intents.org
+- [ ] **Mode 2 — live standard settlement** (`BOT_MODE=live`): quotes, unique deposit addresses and settlement tracking are already implemented in `live.js` (verified against the 1-Click API with `dry:true` quotes). What's missing: one small real-funds end-to-end run — no partner key needed, settlement is public on NEAR Intents.
+- [ ] **Mode 3 — confidential settlement on the FAR shard** (`confidentiality: "basic"`): needs a partner key from partners.near-intents.org. Same flow, private settlement — this is what delivers the privacy model above.
 - [ ] Real intent signing with `@defuse-protocol/intents-sdk`
 - [ ] Recipient auto-registration (link Telegram username to NEAR account)
 - [ ] Group split with request/accept flow
