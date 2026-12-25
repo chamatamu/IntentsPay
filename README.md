@@ -141,21 +141,17 @@ FAR private shard (intents.far)
 Shielded settlement (invisible to public)
 ```
 
-## Production roadmap
 
-Done during the hackathon:
-- [x] Bot with 15 commands + persistent menu grid + inline buttons (demo mode)
-- [x] Guided & natural-language payments (`@user 10 USDC` as plain text)
-- [x] Group hardening — per-user flow state; balances & history never leak in groups
-- [x] Paginated transaction history (⬅️/➡️, 5 per page)
-- [x] Private invoice deep-links — amount never touches the chain
-- [x] Incoming-payment notifications across every flow
-- [x] Interactive browser demo on the landing page
-- [x] Test suite (7 unit tests) + CI on every push
-- [x] Dockerfile for one-command deploy
-- [x] Landing page + docs
+## Build log
 
-Next up (not yet built — honest about it):
+Progress during the hackathon (Dec 20-21, 2026):
+
+**Day 1 — Core product.** Designed the privacy model around NEAR Intents FAR private shard and the 1Click API confidentiality parameter. Built the Telegram bot end-to-end: `/start` with auto-generated private accounts, `/pay` to any Telegram user or chain address, `/balance`, `/split`, `/request`, `/history`, all with inline button navigation. Implemented the confidential settlement pipeline (demo simulation mirroring the real 1Click flow: intent, FAR shard settlement, confirmation). Shipped the landing page on GitHub Pages and published the open-source repo. Submitted the first working version to HackQuest.
+
+**Day 2 — Group economics and hardening.** Added private group payments: `/tip`, `/rain`, `/airdrop` with exact 2-decimal share splitting so no float dust appears in balances. Incoming-payment notifications across every flow, so recipients get a DM with sender, type and new balance. Made `/request` real: the target receives a Pay/Decline button instead of a mock message. Built the differentiating feature: private invoice links (`/invoice`), where the amount never touches the chain and travels only inside a Telegram deep-link payload. Added an interactive browser demo on the landing page so judges can run the full flow without opening Telegram. Production hardening: 7 unit tests with CI green on every push, Dockerfile, systemd auto-restart service, per-user rate limiting, and a `/status` health endpoint. Fixed a deep-link payload bug and verified the full invoice flow live with two accounts.
+
+## Next up (not yet built — honest about it):
+
 - [ ] **Mode 2 — live standard settlement** (`BOT_MODE=live`): quotes, unique deposit addresses and settlement tracking are already implemented in `live.js` (verified against the 1-Click API with `dry:true` quotes). What's missing: one small real-funds end-to-end run — no partner key needed, settlement is public on NEAR Intents.
 - [ ] **Mode 3 — confidential settlement on the FAR shard** (`confidentiality: "basic"`): needs a partner key from partners.near-intents.org. Same flow, private settlement — this is what delivers the privacy model above.
 - [ ] Real intent signing with `@defuse-protocol/intents-sdk`
